@@ -119,7 +119,7 @@ export default function PlanPanel({ plan, setPlan, routes, active, setActive, ro
       {routes.length > 0 && (
         <div className="route-opts">
           {routes.map((x, i) => (
-            <button key={i} className={`ropt${i === active ? ' on' : ''}`} onClick={() => setActive(i)}>
+            <button key={i} className={`ropt${i === active ? ' on' : ''}`} style={{ '--i': i }} onClick={() => setActive(i)}>
               <div className="top">
                 <span className="big">{durShort(x.seconds)}</span>
                 <span className="eta">{plan.when.mode === 'arrive' ? `leave ${clock(x.departure)}` : `arrive ${clock(x.arrival)}`}</span>
@@ -150,7 +150,7 @@ export default function PlanPanel({ plan, setPlan, routes, active, setActive, ro
           <div className="section-title"><span>Weather on the way</span></div>
           <div className="wx-strip">
             {w.spots.map((s, i) => (
-              <div key={i} className={`wx-cell sev${s.sev}`}>
+              <div key={i} className={`wx-cell sev${s.sev}`} style={{ '--i': i }}>
                 <small>{i === 0 ? 'Start' : i === w.spots.length - 1 ? 'Arrive' : clock(s.at)}</small>
                 <span className="wi">{wxIcon(s.code)}</span>
                 <b>{s.temp}°</b>
@@ -194,8 +194,8 @@ function BestTime({ best, chosen, onPick }) {
   return (
     <>
       <div className="besttime">
-        {items.map((x) => (
-          <button key={x.at} className={`bt${x.at === bestAt ? ' best' : ''}${chosen.mode === 'depart' && Math.abs(chosen.time - x.at) < 60000 ? ' on' : ''}`} onClick={() => onPick(x.at)}>
+        {items.map((x, i) => (
+          <button key={x.at} style={{ '--i': i }} className={`bt${x.at === bestAt ? ' best' : ''}${chosen.mode === 'depart' && Math.abs(chosen.time - x.at) < 60000 ? ' on' : ''}`} onClick={() => onPick(x.at)}>
             <span className="bar" style={{ height: `${30 + ((x.seconds - min) / span) * 60}%` }}>{hm(x.seconds)}</span>
             <small>{x.now ? 'Now' : shortClock(x.at)}</small>
           </button>

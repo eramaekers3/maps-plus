@@ -119,18 +119,47 @@ export function HomePanel({ pos, places, trips, recents, signedIn, onSearch, onP
   );
 }
 
-export function SearchPanel({ title, query, setQuery, results, loading, error, pos, onPick, onCancel, extra }) {
+export function SearchPanel({ title, query, setQuery, results, loading, error, pos, onPick, onCancel, extra, autoFocus = true, recents = [] }) {
   return (
     <div className="panel">
       {title && <div className="section-title"><span>{title}</span></div>}
-      <SearchBar value={query} onChange={setQuery} autoFocus onCancel={onCancel} />
+      <SearchBar value={query} onChange={setQuery} autoFocus={autoFocus} onCancel={onCancel} />
       {extra}
+      {!query && (
+        <>
+          <div className="section-title"><span>Find nearby</span></div>
+          <div className="chips">
+            {['Gas', 'Coffee', 'Fast food', 'Restaurants', 'Groceries', 'Parking'].map((c, i) => (
+              <button key={c} className="chip stagger" style={{ '--i': i }} onClick={() => setQuery(c)}>
+                {c}
+              </button>
+            ))}
+          </div>
+          {recents.length > 0 && (
+            <>
+              <div className="section-title"><span>Recents</span></div>
+              <div className="list">
+                {recents.map((r, i) => (
+                  <button className="row stagger" style={{ '--i': i }} key={i} onClick={() => onPick(r)}>
+                    <span className="ri"><Icon name="clock" size={18} /></span>
+                    <span className="rt">
+                      <b>{r.name}</b>
+                      <small>{r.address}</small>
+                    </span>
+                    <span className="rr">{away(r, pos)}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      )}
       {error && <p className="error">{error}</p>}
       {loading && !results.length && <div className="skeleton" />}
       {results.length > 0 && (
         <div className="list">
-          {results.map((r) => (
-            <button className="row" key={r.id || `${r.lat},${r.lon}`} onClick={() => onPick(r)}>
+          {results.map((r, i) => (
+            <button className="row stagger" style={{ '--i': Math.min(i, 8) }} key={r.id || `${r.lat},${r.lon}`} onClick={() => onPick(r)}>
               <span className="ri"><Icon name={r.category ? 'pin' : 'map'} size={18} /></span>
               <span className="rt">
                 <b>{r.name}</b>

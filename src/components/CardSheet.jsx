@@ -66,21 +66,38 @@ export default function CardSheet({ detent, onDetent, onHeight, peek, children, 
     onDetent(pick);
   };
 
-  // Scrolling the body up from the top in full also pulls the card down, like Maps.
+  // Swiping on the card itself moves it, like Maps: up from peek/half grows it (instead of
+  // scrolling), and down from full only once the list is scrolled to the top.
   const touch = useRef(null);
+  const SKIP = 'input[type="range"], textarea, .favs, .chips.scroll, .wx-strip, .besttime';
   const tStart = (e) => {
-    if (detent !== 'full' || body.current.scrollTop > 0) return;
-    touch.current = { y: e.touches[0].clientY, active: false };
+    if (e.touches.length !== 1 || (e.target.closest && e.target.closest(SKIP))) return;
+    const t = e.touches[0];
+    touch.current = { x: t.clientX, y: t.clientY, top: body.current.scrollTop, active: false };
   };
   const tMove = (e) => {
     const t = touch.current;
     if (!t) return;
-    const dy = e.touches[0].clientY - t.y;
-    if (!t.active && dy > 8 && body.current.scrollTop <= 0) {
+    const p = e.touches[0];
+    const dy = p.clientY - t.y;
+    const dx = p.clientX - t.x;
+    if (!t.active) {
+      if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(dx) * 1.2) {
+        if (Math.abs(dx) > 12) touch.current = null; // a sideways swipe: leave it alone
+        return;
+      }
+      const atTop = body.current.scrollTop <= 0;
+      const ok = detent === 'full' ? dy > 0 && atTop : dy < 0 || atTop;
+      if (!ok) {
+        touch.current = null;
+        return;
+      }
       t.active = true;
-      start.current = { y: e.touches[0].clientY, h: H.full, t: performance.now(), lastY: e.touches[0].clientY, lastT: performance.now(), moved: true };
+      // A field losing focus closes the keyboard so the card can move.
+      if (document.activeElement && document.activeElement.blur && dy > 0) document.activeElement.blur();
+      start.current = { y: p.clientY, h: H[detent] ?? H.half, t: performance.now(), lastY: p.clientY, lastT: performance.now(), moved: true };
     }
-    if (t.active) move({ clientY: e.touches[0].clientY });
+    move({ clientY: p.clientY });
   };
   const tEnd = () => {
     if (touch.current && touch.current.active) up();

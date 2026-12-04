@@ -5,7 +5,7 @@ import { KINDS } from './StopsPanel.jsx';
 export function ManeuverBanner({ step, metersTo }) {
   if (!step) return null;
   return (
-    <div className="maneuver">
+    <div className="maneuver swap-step">
       <span className="mi"><Icon name={maneuverIcon(step.maneuver)} size={30} /></span>
       <div className="grow">
         <div className="md">{miles(Math.max(0, metersTo))}</div>

@@ -49,7 +49,7 @@ export default function App() {
     const id = navigator.geolocation.watchPosition(
       (p) => {
         const c = p.coords;
-        const next = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, heading: c.speed > 1 ? c.heading : null, speed: c.speed, t: p.timestamp };
+        const next = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, heading: c.heading, speed: c.speed, t: p.timestamp };
         posRef.current = next;
         setPos(next);
         if (!centered.current && mapRef.current && mapRef.current.map) {
@@ -100,12 +100,26 @@ export default function App() {
     };
   }, [query, panel]);
 
-  const openSearch = (forWhat = null) => {
+  const [searchFocus, setSearchFocus] = useState(true);
+  const openSearch = (forWhat = null, focus = true) => {
     setSearchFor(forWhat);
+    setSearchFocus(focus);
     setQuery('');
     setResults([]);
     setPanel('search');
     setDetent('full');
+  };
+  const closeSearch = (to = 'half') => {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    setPanel(searchFor && !searchFor.fav && planRef.current ? 'plan' : 'home');
+    setSearchFor(null);
+    setDetent(to);
+  };
+  // Swipe the card up from home to open search; swipe it down to close search.
+  const changeDetent = (d) => {
+    if (panel === 'search' && d !== 'full') closeSearch(d);
+    else if (panel === 'home' && d === 'full') openSearch(null, false);
+    else setDetent(d);
   };
 
   /* ---------- A place ---------- */
@@ -447,12 +461,6 @@ export default function App() {
       endDrive();
       return;
     }
-    if (follow && mapRef.current) {
-      const a = r.points[idx];
-      const b = r.points[Math.min(r.points.length - 1, idx + 6)];
-      const bearing = pos.heading != null ? pos.heading : (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI;
-      mapRef.current.follow(pos, bearing, { bottom: sheetH + 10, top: 140 });
-    }
     // Voice: once at ~400 m and again just before the turn.
     const step = r.steps.find((s) => s.offset > r.cum[idx] + 8);
     if (step) {
@@ -643,6 +651,14 @@ export default function App() {
   const nextStep = driving && r ? r.steps.find((s) => s.offset > r.cum[idx] + 8) : null;
   const remaining = r ? r.times[r.points.length - 1] - r.times[idx] : 0;
   const remainingM = r ? r.meters - r.cum[idx] : 0;
+  // Which way the road goes here (used to point the camera before your heading is known).
+  const routeBearing = useMemo(() => {
+    if (!driving || !r) return null;
+    const a = r.points[idx];
+    const b = r.points[Math.min(r.points.length - 1, idx + 6)];
+    if (!a || !b || (a[0] === b[0] && a[1] === b[1])) return null;
+    return ((Math.atan2((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]) * 180) / Math.PI + 360) % 360;
+  }, [driving, r, idx]);
 
   /* ---------- Render ---------- */
   let content;
@@ -657,11 +673,9 @@ export default function App() {
         error={searchErr}
         pos={pos}
         onPick={pick}
-        onCancel={() => {
-          setPanel(searchFor && !searchFor.fav ? 'plan' : 'home');
-          setSearchFor(null);
-          setDetent('half');
-        }}
+        autoFocus={searchFocus}
+        recents={recents}
+        onCancel={() => closeSearch('half')}
         extra={
           searchFor && searchFor.slot != null && !plan.stops.some((s) => s.me) ? (
             <div className="list">
@@ -807,6 +821,9 @@ export default function App() {
         routes={showRoutes}
         active={active}
         progress={driving ? progress : 0}
+        follow={driving && follow}
+        followPad={{ bottom: Math.min(sheetH, window.innerHeight * 0.5) + 10, top: 150 }}
+        followBearing={routeBearing}
         onPickRoute={(i) => !driving && setActive(i)}
         markers={markers}
         user={pos}
@@ -822,7 +839,7 @@ export default function App() {
           maps<b>+</b>
         </div>
       )}
-      {driving && <ManeuverBanner step={nextStep} metersTo={nextStep ? nextStep.offset - r.cum[idx] : 0} />}
+      {driving && <ManeuverBanner key={nextStep ? nextStep.offset : 'none'} step={nextStep} metersTo={nextStep ? nextStep.offset - r.cum[idx] : 0} />}
 
       <div className={`fab-stack${driving ? ' drive-fabs' : ''}`}>
         <div className="fab-group glass">
@@ -859,8 +876,10 @@ export default function App() {
 
       {driving && <Suggestion s={suggestion} onAccept={acceptSuggestion} onDismiss={() => ((dismissed.current = suggestion ? Math.max(0, suggestion.saves) : 0), setSuggestion(null))} />}
 
-      <CardSheet detent={detent} onDetent={setDetent} onHeight={setSheetH} peek={driving ? 196 : panel === 'home' ? 150 : 170}>
-        {content}
+      <CardSheet detent={detent} onDetent={changeDetent} onHeight={setSheetH} peek={driving ? 196 : panel === 'home' ? 150 : 170}>
+        <div className="swap" key={panel}>
+          {content}
+        </div>
       </CardSheet>
 
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
