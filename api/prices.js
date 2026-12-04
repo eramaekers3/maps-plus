@@ -1,14 +1,31 @@
 // Gas prices along a stretch of your route, from Google Places (Text Search along a route,
 // with each station's fuel prices). One request covers up to 20 stations.
 //
-// Needs the Vercel env var GOOGLE_PLACES_KEY. Without it this answers { available: false } and
-// maps+ just ranks stations by timing and detour like before. Keep the key's daily quota
-// capped (Google Cloud → Places API (New) → Quotas) so it stays inside the free monthly use.
+// Needs the Vercel env var GOOGLE_PLACES_KEY. Without it (or past the cap below) this answers
+// { available: false } and maps+ just ranks stations by timing and detour.
 //
 // POST { points: [[lon, lat], ...], fuel: 'REGULAR_UNLEADED' | 'MIDGRADE' | 'PREMIUM' | 'DIESEL' }
 import { send, fail, readBody } from './_tt.js';
 
 const FUELS = new Set(['REGULAR_UNLEADED', 'MIDGRADE', 'PREMIUM', 'DIESEL']);
+
+// Hard cap, kept in the database: at most 30 lookups a day and 950 a month, inside Google's
+// 1,000 free. Checked before every Google request; if the check can't be made, no request.
+const SB_URL = process.env.VITE_SUPABASE_URL || 'https://mlgvblqoasfkkiymxosy.supabase.co';
+const SB_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_tSLnZAA1ch7UdaFvsfhcGQ_i1a8mJnv';
+async function takeOne() {
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/maps_take_price_call`, {
+      method: 'POST',
+      headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    if (!r.ok) return false;
+    return (await r.json()) === true;
+  } catch {
+    return false;
+  }
+}
 
 // Google's encoded polyline format.
 function encode(points) {
@@ -52,6 +69,7 @@ export default async function handler(req, res) {
     const raw = Array.isArray(b.points) ? b.points.filter((p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])) : [];
     if (raw.length < 2) return send(res, 400, { error: 'Need a stretch of route.' });
     const fuel = FUELS.has(b.fuel) ? b.fuel : 'REGULAR_UNLEADED';
+    if (!(await takeOne())) return send(res, 200, { available: false, capped: true, stations: [] });
     const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST',
       headers: {

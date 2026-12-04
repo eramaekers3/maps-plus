@@ -348,7 +348,7 @@ export default function App() {
           rangeMiles: settings.rangeMiles || 300,
         });
         const scored = ranked.list;
-        if (q.kind === 'gas' && priceRes.available === false && priceRes.capped) setPoiInfo((x) => [x, 'Gas prices are paused until tomorrow (daily limit).'].filter(Boolean).join(' '));
+        if (q.kind === 'gas' && priceRes.available === false && priceRes.capped) setPoiInfo((x) => [x, 'Gas prices are paused for now (free monthly limit). Stations are ranked by timing and detour.'].filter(Boolean).join(' '));
         setPois(scored.slice(0, 8));
         setPicked(null);
         setStopsQ((x) => (x.searched ? x : { ...x, searched: true }));
