@@ -11,9 +11,18 @@ import { tt, send, fail, readBody, okPoint } from './_tt.js';
 const AVOID = new Set(['tollRoads', 'motorways', 'ferries', 'unpavedRoads', 'carpools']);
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
   try {
-    const b = await readBody(req);
+    // GET ?points=lat,lon;lat,lon&departAt=ISO&alternatives=1 also works (handy for checking).
+    const b =
+      req.method === 'GET'
+        ? {
+            points: String(req.query.points || '').split(';').map((x) => x.split(',').map(Number)).map(([lat, lon]) => ({ lat, lon })),
+            departAt: req.query.departAt,
+            arriveAt: req.query.arriveAt,
+            alternatives: req.query.alternatives === '1',
+            summaryOnly: req.query.summaryOnly === '1',
+          }
+        : await readBody(req);
     const points = Array.isArray(b.points) ? b.points.filter(okPoint).slice(0, 50) : [];
     if (points.length < 2) return send(res, 400, { error: 'Need a start and a destination.' });
 

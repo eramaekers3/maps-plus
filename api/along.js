@@ -21,9 +21,12 @@ function thin(points, max) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
   try {
-    const b = await readBody(req);
+    // GET ?points=lon,lat;lon,lat&kind=gas also works (handy for checking).
+    const b =
+      req.method === 'GET'
+        ? { points: String(req.query.points || '').split(';').map((x) => x.split(',').map(Number)), kind: req.query.kind, maxDetour: +req.query.maxDetour || 600 }
+        : await readBody(req);
     const raw = Array.isArray(b.points) ? b.points.filter((p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])) : [];
     if (raw.length < 2) return send(res, 400, { error: 'Need a stretch of route to search along.' });
     const k = KINDS[b.kind] || null;

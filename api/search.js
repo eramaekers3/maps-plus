@@ -18,7 +18,15 @@ export default async function handler(req, res) {
       language: 'en-US',
       idxSet: 'POI,PAD,Addr,Str,Geo,XStr',
     });
-    send(res, 200, { results: (data.results || []).map(place) }, 'public, max-age=300');
+    // TomTom often lists a store twice (as a shop and as a gas station); keep one.
+    const seen = new Set();
+    const results = (data.results || []).map(place).filter((p) => {
+      const k = `${p.name}|${p.address.replace(/\b(street|st|south|s|north|n|east|e|west|w)\b\.?/gi, '').replace(/\W/g, '').toLowerCase()}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    send(res, 200, { results }, 'public, max-age=300');
   } catch (e) {
     fail(res, e);
   }
