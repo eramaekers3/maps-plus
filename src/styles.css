@@ -174,7 +174,7 @@ textarea.input { resize: vertical; }
 .who { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--raised); color: var(--muted); font-size: 11.5px; font-weight: 800; flex: none; }
 
 /* ---------- Sheet ---------- */
-.sheet-wrap { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: rgba(14, 12, 10, 0.5); animation: fade 0.2s var(--ease-out) both; }
+.sheet-wrap { position: absolute; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: rgba(14, 12, 10, 0.5); animation: fade 0.2s var(--ease-out) both; }
 .sheet-wrap.leaving { animation: fadeOut 0.2s ease both; }
 .sheet-wrap.leaving .sheet { animation: sheetDown 0.2s ease both; }
 .sheet {
@@ -223,9 +223,14 @@ textarea.input { resize: vertical; }
 /* =====================================================================
    maps+: full-screen map, glass floating buttons, a draggable card.
    ===================================================================== */
-html, body, #root { height: 100%; overflow: hidden; }
-body { position: fixed; inset: 0; touch-action: manipulation; }
-.map-wrap { position: fixed; top: 0; left: 0; right: 0; height: var(--app-h); background: var(--bg); }
+/* iPhone home-screen apps measure the window as if the status bar weren't part of the screen,
+   and won't draw fixed-position content below that line (the gray band at the bottom). So the
+   page is made that much taller, and the map and card are placed inside it (absolute, not
+   fixed), reaching the real bottom of the screen. */
+html { height: calc(100% + env(safe-area-inset-top, 0px)); overflow: hidden; }
+body { position: relative; height: 100%; overflow: hidden; touch-action: manipulation; }
+#root { height: 100%; }
+.map-wrap { position: absolute; inset: 0; background: var(--bg); }
 .map { position: absolute; inset: 0; }
 .map-failed { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); background: var(--surface); border: 1px solid var(--line); padding: 12px 16px; border-radius: 14px; font-weight: 700; color: var(--muted); }
 .maplibregl-ctrl-attrib { font-size: 10px; background: var(--glass) !important; color: var(--muted); border-radius: 10px !important; margin: calc(env(safe-area-inset-top, 0px) + 74px) 0 0 12px !important; }
@@ -251,18 +256,17 @@ body { position: fixed; inset: 0; touch-action: manipulation; }
 .brand-chip b { color: var(--acc-text); }
 
 /* ---------- The card ---------- */
-:root { --app-h: 100vh; --gap: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px)); }
+:root { --gap: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px)); }
 html { background: var(--bg); }
-/* The card floats over the map with a rim of map all around it. Placed from the top using the
-   real screen height (see lib/screen.js). */
+/* The card floats over the map with a rim of map all around it. */
 .card-sheet {
-  position: fixed; z-index: 20; left: 10px; right: 10px; bottom: auto; margin: 0 auto; max-width: 560px;
-  top: calc(var(--app-h) - var(--gap) - var(--h) * 1px); height: calc(var(--h) * 1px);
+  position: absolute; z-index: 20; left: 10px; right: 10px; bottom: var(--gap); margin: 0 auto; max-width: 560px;
+  height: calc(var(--h) * 1px);
   display: flex; flex-direction: column; overflow: hidden;
   border-radius: 30px; border: 1px solid var(--line);
   box-shadow: 3px 5px 0 var(--shade), 0 12px 40px rgba(0, 0, 0, 0.3);
   /* A soft spring when it settles, like Maps. */
-  transition: top 0.5s cubic-bezier(0.2, 0.95, 0.25, 1.03), height 0.5s cubic-bezier(0.2, 0.95, 0.25, 1.03);
+  transition: height 0.5s cubic-bezier(0.2, 0.95, 0.25, 1.03);
 }
 .card-sheet.dragging { transition: none; }
 .card-sheet.dragging .card-body { overflow: hidden; }
@@ -423,8 +427,8 @@ input[type='range'] { flex: 1; accent-color: var(--acc); height: 28px; }
 .drive-head .eta small { color: var(--muted); font-weight: 700; font-size: 14px; }
 .drive-head .end { margin-left: auto; background: #ff3b30; color: #fff; box-shadow: 0 3px 0 #9e1e17; }
 .suggest {
-  position: fixed; z-index: 25; left: 10px; right: 10px; max-width: 540px; margin: 0 auto;
-  top: calc(var(--app-h) - var(--gap) - var(--sheet-h, 200px) - 12px); translate: 0 -100%;
+  position: absolute; z-index: 25; left: 10px; right: 10px; max-width: 540px; margin: 0 auto;
+  bottom: calc(var(--gap) + var(--sheet-h, 200px) + 12px);
   display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 20px; border: 1.5px solid var(--acc);
   box-shadow: 4px 6px 0 var(--shade); animation: dropIn 0.35s var(--ease-out) both;
 }
