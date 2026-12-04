@@ -1,17 +1,19 @@
 // The Apple Maps-style card: three resting heights (peek, half, full). Drag the top edge, or
 // flick it; it settles on the nearest height in the direction you flicked.
+// It floats: the map shows all around it, and it's sized (not slid) so nothing hangs below it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { appHeight } from '../lib/screen.js';
 
-const heights = (vh) => ({ peek: 150, half: Math.round(vh * 0.48), full: Math.round(vh * 0.9) });
+const heights = (vh) => ({ peek: 150, half: Math.round(vh * 0.46), full: Math.round(vh * 0.86) });
 
 export default function CardSheet({ detent, onDetent, onHeight, peek, children, className = '' }) {
-  const [vh, setVh] = useState(() => window.innerHeight);
+  const [vh, setVh] = useState(() => appHeight());
   const [drag, setDrag] = useState(null); // current visible height while dragging
   const start = useRef(null);
   const body = useRef(null);
 
   useEffect(() => {
-    const r = () => setVh(window.innerHeight);
+    const r = () => setVh(appHeight());
     window.addEventListener('resize', r);
     return () => window.removeEventListener('resize', r);
   }, []);
@@ -107,7 +109,7 @@ export default function CardSheet({ detent, onDetent, onHeight, peek, children, 
   return (
     <div
       className={`card-sheet glass ${detent}${drag != null ? ' dragging' : ''} ${className}`}
-      style={{ '--full': full, '--off': full - shown }}
+      style={{ '--h': shown }}
     >
       <div className="card-grab" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <span className="grab" />

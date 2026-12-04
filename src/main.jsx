@@ -4,9 +4,11 @@ import App from './App.jsx';
 import './styles.css';
 import { installTapHaptics } from './lib/haptics.js';
 import { installViewportFix } from './lib/viewport.js';
+import { installAppHeight } from './lib/screen.js';
 
 installTapHaptics();
 installViewportFix({ windowScrolls: false });
+installAppHeight();
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

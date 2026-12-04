@@ -71,7 +71,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);
-  const pad = useCallback(() => ({ bottom: Math.min(sheetH, window.innerHeight * 0.55) + 20, top: driving ? 150 : 90 }), [sheetH, driving]);
+  const pad = useCallback(() => ({ bottom: Math.min(sheetH, window.innerHeight * 0.55) + 44, top: driving ? 150 : 90 }), [sheetH, driving]);
 
   /* ---------- Search ---------- */
   const [query, setQuery] = useState('');
@@ -913,7 +913,7 @@ export default function App() {
         active={active}
         snap={driving ? r : null}
         follow={driving && follow}
-        followInset={Math.min(sheetH, window.innerHeight * 0.5)}
+        followInset={Math.min(sheetH, window.innerHeight * 0.5) + 24}
         followZoom={followZoom}
         followBearing={routeBearing}
         onPickRoute={(i) => !driving && setActive(i)}
@@ -969,7 +969,7 @@ export default function App() {
 
       {driving && <Suggestion s={suggestion} onAccept={acceptSuggestion} onDismiss={() => ((dismissed.current = suggestion ? Math.max(0, suggestion.saves) : 0), setSuggestion(null))} />}
 
-      <CardSheet detent={detent} onDetent={changeDetent} onHeight={setSheetH} peek={driving ? 196 : panel === 'home' ? 150 : 170}>
+      <CardSheet detent={detent} onDetent={changeDetent} onHeight={setSheetH} peek={driving ? (ahead ? 222 : 166) : panel === 'home' ? 150 : 170}>
         <div className="swap" key={panel}>
           {content}
         </div>

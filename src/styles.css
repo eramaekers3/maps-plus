@@ -225,10 +225,10 @@ textarea.input { resize: vertical; }
    ===================================================================== */
 html, body, #root { height: 100%; overflow: hidden; }
 body { position: fixed; inset: 0; touch-action: manipulation; }
-.map-wrap { position: fixed; inset: 0; background: var(--bg); }
+.map-wrap { position: fixed; top: 0; left: 0; right: 0; height: var(--app-h); background: var(--bg); }
 .map { position: absolute; inset: 0; }
 .map-failed { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); background: var(--surface); border: 1px solid var(--line); padding: 12px 16px; border-radius: 14px; font-weight: 700; color: var(--muted); }
-.maplibregl-ctrl-attrib { font-size: 10px; background: var(--glass) !important; color: var(--muted); border-radius: 10px !important; margin: calc(env(safe-area-inset-top, 0px) + 8px) 0 0 10px !important; }
+.maplibregl-ctrl-attrib { font-size: 10px; background: var(--glass) !important; color: var(--muted); border-radius: 10px !important; margin: calc(env(safe-area-inset-top, 0px) + 74px) 0 0 12px !important; }
 .maplibregl-ctrl-attrib a { color: var(--muted) !important; }
 .maplibregl-ctrl-attrib-button { filter: var(--attrib-filter, none); }
 [data-theme='dark'] { --attrib-filter: invert(1); }
@@ -241,34 +241,37 @@ body { position: fixed; inset: 0; touch-action: manipulation; }
 
 /* Floating buttons (top right), like Apple Maps. */
 .fab-stack { transition: top 0.45s var(--ease-out); }
-.fab-stack { position: fixed; z-index: 12; right: max(12px, env(safe-area-inset-right, 0px)); top: calc(env(safe-area-inset-top, 0px) + 14px); display: flex; flex-direction: column; gap: 10px; }
+.fab-stack { position: fixed; z-index: 12; right: max(12px, env(safe-area-inset-right, 0px)); top: calc(env(safe-area-inset-top, 0px) + 18px); display: flex; flex-direction: column; gap: 10px; }
 .fab-group { display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; box-shadow: 3px 4px 0 var(--shade); }
 .fab-group button { width: 46px; height: 46px; display: grid; place-items: center; border: 0; background: none; color: var(--ink); padding: 0; }
 .fab-group button + button { border-top: 1px solid var(--line); }
 .fab-group button.on { color: var(--acc-text); }
 .fab-group button:active { background: var(--raised); }
-.brand-chip { position: fixed; z-index: 12; left: max(12px, env(safe-area-inset-left, 0px)); top: calc(env(safe-area-inset-top, 0px) + 40px); display: flex; align-items: center; gap: 6px; padding: 6px 11px 6px 7px; border-radius: 14px; font: 800 17px/1 var(--display); letter-spacing: -0.04em; box-shadow: 3px 4px 0 var(--shade); pointer-events: none; }
+.brand-chip { position: fixed; z-index: 12; left: max(12px, env(safe-area-inset-left, 0px)); top: calc(env(safe-area-inset-top, 0px) + 18px); display: flex; align-items: center; gap: 6px; padding: 9px 13px; border-radius: 14px; font: 800 17px/1 var(--display); letter-spacing: -0.04em; box-shadow: 3px 4px 0 var(--shade); pointer-events: none; }
 .brand-chip b { color: var(--acc-text); }
 
 /* ---------- The card ---------- */
+:root { --app-h: 100vh; --gap: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px)); }
+html { background: var(--bg); }
+/* The card floats over the map with a rim of map all around it. Placed from the top using the
+   real screen height (see lib/screen.js). */
 .card-sheet {
-  position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 560px;
-  height: calc(var(--full) * 1px); display: flex; flex-direction: column;
-  border-radius: 26px 26px 0 0; border-bottom: 0;
-  box-shadow: 0 -2px 0 var(--shade), 0 -10px 40px rgba(0, 0, 0, 0.25);
-  transform: translateY(calc(var(--off) * 1px));
+  position: fixed; z-index: 20; left: 10px; right: 10px; bottom: auto; margin: 0 auto; max-width: 560px;
+  top: calc(var(--app-h) - var(--gap) - var(--h) * 1px); height: calc(var(--h) * 1px);
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 30px; border: 1px solid var(--line);
+  box-shadow: 3px 5px 0 var(--shade), 0 12px 40px rgba(0, 0, 0, 0.3);
   /* A soft spring when it settles, like Maps. */
-  transition: transform 0.55s cubic-bezier(0.2, 0.95, 0.25, 1.03);
-  will-change: transform;
+  transition: top 0.5s cubic-bezier(0.2, 0.95, 0.25, 1.03), height 0.5s cubic-bezier(0.2, 0.95, 0.25, 1.03);
 }
 .card-sheet.dragging { transition: none; }
 .card-sheet.dragging .card-body { overflow: hidden; }
 @media (min-width: 700px) {
-  .card-sheet { left: 16px; right: auto; width: 400px; margin: 0; bottom: 16px; border-radius: 26px; border-bottom: 1px solid var(--line); box-shadow: 6px 8px 0 var(--shade); }
+  .card-sheet { left: 16px; right: auto; width: 400px; box-shadow: 6px 8px 0 var(--shade); }
 }
 .card-grab { flex: none; padding: 8px 16px 0; touch-action: none; cursor: grab; }
 .card-grab .grab { position: static; display: block; margin: 0 auto 8px; }
-.card-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px calc(24px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 14px; -webkit-overflow-scrolling: touch; }
+.card-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px 18px; display: flex; flex-direction: column; gap: 14px; -webkit-overflow-scrolling: touch; }
 .card-sheet.peek .card-body { overflow: hidden; }
 .panel { display: flex; flex-direction: column; gap: 14px; animation: stepIn 0.28s var(--ease-out) backwards; }
 .panel-head { display: flex; align-items: flex-start; gap: 10px; }
@@ -421,7 +424,7 @@ input[type='range'] { flex: 1; accent-color: var(--acc); height: 28px; }
 .drive-head .end { margin-left: auto; background: #ff3b30; color: #fff; box-shadow: 0 3px 0 #9e1e17; }
 .suggest {
   position: fixed; z-index: 25; left: 10px; right: 10px; max-width: 540px; margin: 0 auto;
-  bottom: calc(var(--sheet-h, 200px) + 12px);
+  top: calc(var(--app-h) - var(--gap) - var(--sheet-h, 200px) - 12px); translate: 0 -100%;
   display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 20px; border: 1.5px solid var(--acc);
   box-shadow: 4px 6px 0 var(--shade); animation: dropIn 0.35s var(--ease-out) both;
 }
@@ -500,7 +503,7 @@ input[type='range'] { flex: 1; accent-color: var(--acc); height: 28px; }
 /* ---------- Turn card (drive) ---------- */
 .turn-card {
   /* Leaves the right column free for the map buttons. */
-  position: fixed; z-index: 16; left: 10px; right: 68px; top: calc(env(safe-area-inset-top, 0px) + 8px); max-width: 520px;
+  position: fixed; z-index: 16; left: 10px; right: 68px; top: calc(env(safe-area-inset-top, 0px) + 18px); max-width: 520px;
   transition: padding 0.35s var(--ease-out), border-radius 0.35s var(--ease-out);
   border-radius: 22px; padding: 10px 14px 12px; box-shadow: 3px 5px 0 var(--shade), 0 10px 30px rgba(0, 0, 0, 0.18);
   touch-action: none; user-select: none; -webkit-user-select: none; animation: dropIn 0.35s var(--ease-out) both;
@@ -522,7 +525,7 @@ input[type='range'] { flex: 1; accent-color: var(--acc); height: 28px; }
 .tc-row b { display: block; font-size: 14.5px; font-weight: 700; line-height: 1.25; }
 .tc-row small { color: var(--muted); font-size: 12.5px; font-weight: 600; }
 .tc-grab { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 0; }
-.drive-fabs { top: calc(env(safe-area-inset-top, 0px) + 8px); }
+.drive-fabs { top: calc(env(safe-area-inset-top, 0px) + 18px); }
 /* Small one-line pill on long stretches. */
 .turn-card.mini { padding: 6px 16px 6px 8px; border-radius: 18px; right: auto; width: max-content; max-width: calc(100% - 78px); }
 .turn-card.mini .tc-now { gap: 8px; animation: none; }
