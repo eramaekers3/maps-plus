@@ -34,7 +34,7 @@ export function Suggestion({ s, onAccept, onDismiss }) {
   );
 }
 
-export default function DrivePanel({ remaining, meters, dest, ahead, checking, lastCheck, voice, onVoice, onEnd, onQuick, onStops, onApple }) {
+export default function DrivePanel({ remaining, meters, dest, ahead, checking, lastCheck, sound, onSound, onEnd, onQuick, onStops, onApple }) {
   const eta = Date.now() + remaining * 1000;
   return (
     <div className="panel">
@@ -74,9 +74,12 @@ export default function DrivePanel({ remaining, meters, dest, ahead, checking, l
             <small>{lastCheck ? `Traffic and weather checked ${clock(lastCheck)}` : 'Watching traffic and weather ahead'}</small>
           </span>
         </div>
-        <button className="row" onClick={onVoice}>
-          <span className="ri"><Icon name={voice ? 'volume' : 'mute'} size={18} /></span>
-          <span className="rt"><b>Voice directions</b><small>{voice ? 'On' : 'Off'}</small></span>
+        <button className="row" onClick={onSound}>
+          <span className="ri"><Icon name={sound === 'off' ? 'mute' : 'volume'} size={18} /></span>
+          <span className="rt">
+            <b>Turn alerts: {sound === 'chime' ? 'Chimes' : sound === 'voice' ? 'Voice' : 'Off'}</b>
+            <small>{sound === 'chime' ? 'Soft tones that play over your music' : sound === 'voice' ? 'Spoken, but pauses your music while talking' : 'Silent, watch the banner'}</small>
+          </span>
         </button>
         <button className="row" onClick={onApple}>
           <span className="ri"><Icon name="share" size={18} /></span>

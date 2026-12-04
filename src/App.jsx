@@ -9,12 +9,13 @@ import StopsPanel, { KINDS } from './views/StopsPanel.jsx';
 import DrivePanel, { ManeuverBanner, Suggestion } from './views/DrivePanel.jsx';
 import { SettingsSheet, SaveTripSheet } from './views/Sheets.jsx';
 import { useApplyTheme, useThemePrefs } from './lib/theme.js';
-import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip } from './store.js';
+import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip, setSettings } from './store.js';
 import { getRoutes, search, along } from './lib/api.js';
 import { weatherAlong, worst } from './lib/weather.js';
 import { describe, placeOf } from './lib/recommend.js';
 import { dist, nearest, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
 import { dur, clock, miles } from './lib/format.js';
+import { unlockSound, chime, speak } from './lib/sound.js';
 
 let seq = 1;
 const kk = () => `s${seq++}`;
@@ -365,7 +366,10 @@ export default function App() {
   const [ahead, setAhead] = useState(null);
   const [checking, setChecking] = useState(false);
   const [lastCheck, setLastCheck] = useState(null);
-  const [voice, setVoice] = useState(true);
+  // Turn alerts: 'chime' (plays over your music), 'voice' (pauses music on iPhone) or 'off'.
+  const sound = settings.sound || 'chime';
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
   const off = useRef(0);
   const spoken = useRef('');
   const dismissed = useRef(0);
@@ -388,7 +392,7 @@ export default function App() {
     } catch {
       /* not allowed */
     }
-    if (voice && 'speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('Starting route.'));
+    unlockSound(); // this tap is what lets chimes play later
   };
   const endDrive = () => {
     setDriving(false);
@@ -420,10 +424,9 @@ export default function App() {
   }, [driving]);
 
   const r = routes[active];
-  const say = (text) => {
-    if (!voice || !('speechSynthesis' in window)) return;
-    speechSynthesis.cancel();
-    speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  const say = (text, kind = 'soon') => {
+    if (soundRef.current === 'voice') speak(text);
+    else if (soundRef.current === 'chime') chime(kind);
   };
 
   // Each new position: progress along the route, off-route, arrivals, camera.
@@ -449,14 +452,14 @@ export default function App() {
     const stops = planRef.current.stops;
     if (stops.length > 2 && r.legs[0] && idx >= r.legs[0].end - 3 && dist([pos.lon, pos.lat], [stops[1].lon, stops[1].lat]) < 120) {
       toast(`Arrived at ${stops[1].name}`);
-      say(`Arrived at ${stops[1].name}.`);
+      say(`Arrived at ${stops[1].name}.`, 'arrive');
       setPlan((p) => ({ ...p, stops: [p.stops[0], ...p.stops.slice(2)] }));
       return;
     }
     // Reached the destination.
     const lastPt = r.points[r.points.length - 1];
     if (idx >= r.points.length - 4 && dist([pos.lon, pos.lat], lastPt) < 80) {
-      say('You have arrived.');
+      say('You have arrived.', 'arrive');
       toast(`Arrived at ${stops[stops.length - 1].name}`);
       endDrive();
       return;
@@ -468,13 +471,13 @@ export default function App() {
       const id = `${step.offset}`;
       if (to < 60 && spoken.current !== `${id}n`) {
         spoken.current = `${id}n`;
-        say(step.msg);
+        say(step.msg, 'now');
       } else if (to < 420 && to > 150 && spoken.current !== `${id}f` && spoken.current !== `${id}n`) {
         spoken.current = `${id}f`;
-        say(`In ${miles(to).replace('mi', 'miles').replace('ft', 'feet')}, ${step.msg}`);
+        say(`In ${miles(to).replace('mi', 'miles').replace('ft', 'feet')}, ${step.msg}`, 'soon');
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [pos, driving, r]);
 
   // Every few minutes: is there a faster way now, or bad weather ahead?
@@ -527,7 +530,7 @@ export default function App() {
       }
       if (s) {
         setSuggestion(s);
-        say(s.title.replace('·', ','));
+        say(s.title.replace('·', ','), 'alert');
       }
       setLastCheck(Date.now());
     } catch {
@@ -536,7 +539,7 @@ export default function App() {
       setChecking(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.avoidTolls, settings.avoidHighways, settings.avoidFerries, voice]);
+  }, [settings.avoidTolls, settings.avoidHighways, settings.avoidFerries]);
 
   useEffect(() => {
     if (!driving) return;
@@ -777,8 +780,16 @@ export default function App() {
         ahead={ahead}
         checking={checking}
         lastCheck={lastCheck}
-        voice={voice}
-        onVoice={() => setVoice((v) => !v)}
+        sound={sound}
+        onSound={() => {
+          const next = sound === 'chime' ? 'voice' : sound === 'voice' ? 'off' : 'chime';
+          setSettings({ sound: next });
+          if (next === 'chime') {
+            unlockSound();
+            chime('soon');
+          }
+          toast(next === 'chime' ? 'Chimes: play over your music' : next === 'voice' ? 'Spoken directions: will pause your music' : 'Turn alerts off');
+        }}
         onEnd={endDrive}
         onQuick={(kind) => {
           setStopsQ((q) => ({ ...q, kind, mode: kind === 'gas' && (q.milesLeft || q.pct) ? 'fuel' : 'time', minutes: q.minutes || 30 }));

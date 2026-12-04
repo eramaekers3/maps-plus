@@ -65,6 +65,18 @@ export function SettingsSheet({ onClose }) {
       <Toggle title="Avoid tolls" checked={settings.avoidTolls} onChange={(v) => setSettings({ avoidTolls: v })} />
       <Toggle title="Avoid highways" checked={settings.avoidHighways} onChange={(v) => setSettings({ avoidHighways: v })} />
       <Toggle title="Avoid ferries" checked={settings.avoidFerries} onChange={(v) => setSettings({ avoidFerries: v })} />
+      <Field label="Turn alerts" hint={settings.sound === 'voice' ? 'iPhone pauses your music while a web app talks. Chimes play over it.' : 'Chimes play over your music without pausing it.'}>
+        <Seg
+          small
+          value={settings.sound || 'chime'}
+          options={[
+            { id: 'chime', name: 'Chimes' },
+            { id: 'voice', name: 'Voice' },
+            { id: 'off', name: 'Off' },
+          ]}
+          onChange={(v) => setSettings({ sound: v })}
+        />
+      </Field>
       <Field label="While driving, check traffic and weather every">
         <Seg
           small

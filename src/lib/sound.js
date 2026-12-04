@@ -1,0 +1,71 @@
+// Turn alerts that don't stop your music.
+//
+// On iPhone, any spoken prompt from a web app (speechSynthesis) pauses or ducks whatever else is
+// playing, and there's no setting to stop that. Short tones played through Web Audio with the
+// page's audio session set to "ambient" mix over your music instead, so chimes are the default
+// and spoken directions are opt-in.
+
+let ctx = null;
+
+function ambient() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+  } catch {
+    /* not supported */
+  }
+}
+
+/** Call from a tap (like Go) so the phone allows sound later. */
+export function unlockSound() {
+  ambient();
+  try {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    // A silent blip finishes the unlock on iOS.
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    o.connect(g).connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + 0.01);
+  } catch {
+    /* no audio */
+  }
+}
+
+function tone(freq, at, len, vol = 0.22) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+  o.connect(g).connect(ctx.destination);
+  o.start(at);
+  o.stop(at + len + 0.02);
+}
+
+/**
+ *   'soon'    turn coming up (two soft rising notes)
+ *   'now'     turn here (one clear note)
+ *   'alert'   faster route or weather ahead (three notes)
+ *   'arrive'  you're there
+ */
+export function chime(kind = 'soon') {
+  if (!ctx) return;
+  ambient();
+  if (ctx.state === 'suspended') ctx.resume();
+  const t = ctx.currentTime + 0.02;
+  if (kind === 'now') tone(1046.5, t, 0.35);
+  else if (kind === 'alert') [784, 988, 1175].forEach((f, i) => tone(f, t + i * 0.13, 0.3, 0.2));
+  else if (kind === 'arrive') [784, 1046.5, 1318.5].forEach((f, i) => tone(f, t + i * 0.16, 0.45, 0.2));
+  else [784, 1046.5].forEach((f, i) => tone(f, t + i * 0.14, 0.28, 0.18));
+}
+
+/** Spoken prompt (pauses other audio on iPhone, so only when the person picks Voice). */
+export function speak(text) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+}
