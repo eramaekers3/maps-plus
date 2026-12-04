@@ -41,11 +41,14 @@ function thin(points, max) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
   const key = process.env.GOOGLE_PLACES_KEY;
   if (!key) return send(res, 200, { available: false, stations: [] });
   try {
-    const b = await readBody(req);
+    // GET ?points=lon,lat;lon,lat&fuel=… also works (handy for checking).
+    const b =
+      req.method === 'GET'
+        ? { points: String(req.query.points || '').split(';').map((x) => x.split(',').map(Number)), fuel: req.query.fuel }
+        : await readBody(req);
     const raw = Array.isArray(b.points) ? b.points.filter((p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])) : [];
     if (raw.length < 2) return send(res, 400, { error: 'Need a stretch of route.' });
     const fuel = FUELS.has(b.fuel) ? b.fuel : 'REGULAR_UNLEADED';
