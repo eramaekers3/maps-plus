@@ -256,14 +256,18 @@ body { position: relative; height: 100%; overflow: hidden; touch-action: manipul
 .brand-chip b { color: var(--acc-text); }
 
 /* ---------- The card ---------- */
-:root { --gap: max(12px, calc(env(safe-area-inset-bottom, 0px) - 12px)); }
+:root {
+  /* The card's corners follow the phone's: same rim of map on the sides and bottom, and a
+     corner radius of the screen's (about 55pt on Face ID iPhones) minus that rim. */
+  --rim: 12px; --gap: var(--rim); --device-r: 55px;
+}
 html { background: var(--bg); }
 /* The card floats over the map with a rim of map all around it. */
 .card-sheet {
-  position: absolute; z-index: 20; left: 10px; right: 10px; bottom: var(--gap); margin: 0 auto; max-width: 560px;
+  position: absolute; z-index: 20; left: var(--rim); right: var(--rim); bottom: var(--gap); margin: 0 auto; max-width: 560px;
   height: calc(var(--h) * 1px);
   display: flex; flex-direction: column; overflow: hidden;
-  border-radius: 30px; border: 1px solid var(--line);
+  border-radius: calc(var(--device-r) - var(--rim)); border: 1px solid var(--line);
   box-shadow: 3px 5px 0 var(--shade), 0 12px 40px rgba(0, 0, 0, 0.3);
   /* A soft spring when it settles, like Maps. */
   transition: height 0.5s cubic-bezier(0.2, 0.95, 0.25, 1.03);
@@ -271,11 +275,11 @@ html { background: var(--bg); }
 .card-sheet.dragging { transition: none; }
 .card-sheet.dragging .card-body { overflow: hidden; }
 @media (min-width: 700px) {
-  .card-sheet { left: 16px; right: auto; width: 400px; box-shadow: 6px 8px 0 var(--shade); }
+  .card-sheet { left: 16px; right: auto; width: 400px; border-radius: 30px; box-shadow: 6px 8px 0 var(--shade); }
 }
-.card-grab { flex: none; padding: 8px 16px 0; touch-action: none; cursor: grab; }
+.card-grab { flex: none; padding: 8px 22px 0; touch-action: none; cursor: grab; }
 .card-grab .grab { position: static; display: block; margin: 0 auto 8px; }
-.card-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px 18px; display: flex; flex-direction: column; gap: 14px; -webkit-overflow-scrolling: touch; }
+.card-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 20px 22px; display: flex; flex-direction: column; gap: 14px; -webkit-overflow-scrolling: touch; }
 .card-sheet.peek .card-body { overflow: hidden; }
 .panel { display: flex; flex-direction: column; gap: 14px; animation: stepIn 0.28s var(--ease-out) backwards; }
 .panel-head { display: flex; align-items: flex-start; gap: 10px; }
