@@ -161,14 +161,14 @@ export default function PlanPanel({ plan, setPlan, routes, active, setActive, ro
         </>
       )}
 
-      {r && r.steps.length > 0 && (
+      {r && r.turns.length > 0 && (
         <details className="more">
           <summary>
-            <span>Directions · {r.steps.length} steps</span>
+            <span>Directions · {r.turns.length} steps</span>
             <Icon name="right" size={18} />
           </summary>
           <div className="steps-list">
-            {r.steps.map((s, i) => (
+            {r.turns.map((s, i) => (
               <div className="step" key={i}>
                 <span className="si"><Icon name={maneuverIcon(s.maneuver)} size={18} /></span>
                 <div>

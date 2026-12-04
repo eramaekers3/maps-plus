@@ -34,7 +34,9 @@ export function prepare(route) {
     const f = b.offset > a.offset ? Math.min(1, Math.max(0, (d - a.offset) / (b.offset - a.offset))) : 0;
     times[i] = a.time + f * (b.time - a.time);
   }
-  return { ...route, cum, times };
+  const out = { ...route, cum, times };
+  out.turns = turns(out);
+  return out;
 }
 
 /** Index of the first point reached at or after `seconds` into the drive. */
@@ -136,4 +138,73 @@ export function viaName(route) {
   let bestLen = 0;
   for (const [k, v] of byStreet) if (v > bestLen) (best = k), (bestLen = v);
   return best;
+}
+
+/**
+ * Where a position falls on the route, measured against the road itself (each segment between
+ * points), not just the points: on highways the points can be a mile apart.
+ * Returns { index (segment start), t (0..1 along it), point [lon, lat], meters (off the line),
+ *           along (meters from the start) }.
+ */
+export function project(r, p, hint = -1) {
+  const pts = r.points;
+  const cos = Math.cos(rad(p[1]));
+  const K = 111320;
+  let best = null;
+  const scan = (from, to) => {
+    for (let i = Math.max(0, from); i < Math.min(pts.length - 1, to); i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const ax = (a[0] - p[0]) * cos * K;
+      const ay = (a[1] - p[1]) * K;
+      const bx = (b[0] - p[0]) * cos * K;
+      const by = (b[1] - p[1]) * K;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+      const x = ax + dx * t;
+      const y = ay + dy * t;
+      const d = Math.hypot(x, y);
+      if (!best || d < best.meters) best = { index: i, t, meters: d };
+    }
+  };
+  if (hint >= 0) scan(hint - 5, hint + 300);
+  if (!best || best.meters > 200) scan(0, pts.length);
+  if (!best) return { index: 0, t: 0, point: pts[0], meters: Infinity, along: 0 };
+  const a = pts[best.index];
+  const b = pts[best.index + 1] || a;
+  best.point = [a[0] + (b[0] - a[0]) * best.t, a[1] + (b[1] - a[1]) * best.t];
+  if (r.cum) {
+    const c0 = r.cum[best.index];
+    const c1 = r.cum[best.index + 1] ?? c0;
+    best.along = c0 + (c1 - c0) * best.t;
+    const t0 = r.times[best.index];
+    const t1 = r.times[best.index + 1] ?? t0;
+    best.time = t0 + (t1 - t0) * best.t;
+  }
+  return best;
+}
+
+/**
+ * The steps worth announcing: real turns, exits you take, merges and arrival. Drops
+ * "Follow I-80", "Continue" and the keep-left/right prompts at splits where you stay on the
+ * same highway (that's what "skip this exit" amounts to).
+ */
+export function turns(route) {
+  const steps = route.steps || [];
+  const out = [];
+  let roads = [];
+  let street = '';
+  steps.forEach((s, i) => {
+    const m = s.maneuver || '';
+    const same = (s.roads || []).some((x) => roads.includes(x)) || (s.street && s.street === street);
+    const info = s.type === 'DIRECTION_INFO' || /^(STRAIGHT|FOLLOW|KEEP_STRAIGHT|SWITCH_MAIN_ROAD|SWITCH_PARALLEL_ROAD)$/.test(m) || /^Follow\b|^Continue\b|^Stay\b/i.test(s.msg);
+    const stayOnHighway = /^(KEEP_|BEAR_)/.test(m) && same;
+    const keep = i === 0 || i === steps.length - 1 || /ARRIVE|WAYPOINT/.test(m) || !(info || stayOnHighway);
+    if (keep) out.push(s);
+    if ((s.roads || []).length) roads = s.roads;
+    if (s.street) street = s.street;
+  });
+  return out;
 }

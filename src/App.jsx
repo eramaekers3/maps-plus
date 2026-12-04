@@ -13,7 +13,7 @@ import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, sav
 import { getRoutes, search, along } from './lib/api.js';
 import { weatherAlong, worst } from './lib/weather.js';
 import { describe, placeOf } from './lib/recommend.js';
-import { dist, nearest, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
+import { dist, nearest, project, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
 import { dur, clock, miles } from './lib/format.js';
 import { unlockSound, chime, speak } from './lib/sound.js';
 
@@ -210,6 +210,8 @@ export default function App() {
         if (driving) {
           progRef.current = 0;
           setProgress(0);
+          alongRef.current = { along: 0, time: 0 };
+          setSpot({ along: 0, time: 0 });
         } else if (rs[0]) setTimeout(() => mapRef.current && mapRef.current.fit(rs.flatMap((r) => r.points.filter((_, i) => i % 20 === 0)), pad()), 30);
         const ws = await Promise.all(rs.map((r) => weatherAlong(r, driving ? Date.now() : Date.parse(r.departure) || Date.now()).catch(() => ({ spots: [] }))));
         if (id !== reqId.current) return;
@@ -260,6 +262,8 @@ export default function App() {
   const [picked, setPicked] = useState(null);
   const [progress, setProgress] = useState(0);
   const progRef = useRef(0);
+  const [spot, setSpot] = useState({ along: 0, time: 0 }); // exact spot on the route
+  const alongRef = useRef({ along: 0, time: 0 });
 
   useEffect(() => {
     if (panel !== 'stops' || !routes[active]) return;
@@ -385,6 +389,8 @@ export default function App() {
     dismissed.current = 0;
     progRef.current = 0;
     setProgress(0);
+    alongRef.current = { along: 0, time: 0 };
+    setSpot({ along: 0, time: 0 });
     setPanel('drive');
     setDetent('peek');
     try {
@@ -432,22 +438,26 @@ export default function App() {
   // Each new position: progress along the route, off-route, arrivals, camera.
   useEffect(() => {
     if (!driving || !pos || !r) return;
-    const n = nearest(r, [pos.lon, pos.lat], progRef.current);
-    if (n.meters > 80 && (pos.acc || 0) < 60) {
+    // Measured against the road itself, so long highway stretches don't look "off route".
+    const n = project(r, [pos.lon, pos.lat], progRef.current);
+    if (n.meters > 60 && (pos.acc || 99) < 50) {
       off.current++;
-      if (off.current >= 3) {
+      // Really off the route for a few seconds: quietly plan a new one from here.
+      if (off.current >= 4) {
         off.current = 0;
-        toast('Rerouting…');
         setRerouteTick((x) => x + 1);
       }
-    } else {
+    } else if (n.meters <= 60) {
       off.current = 0;
-      if (n.index >= progRef.current - 5) {
+      if (n.index >= progRef.current - 3) {
         progRef.current = n.index;
+        alongRef.current = { along: n.along, time: n.time };
         setProgress(n.index);
+        setSpot({ along: n.along, time: n.time });
       }
     }
     const idx = progRef.current;
+    const here = alongRef.current.along;
     // Reached a stop on the way.
     const stops = planRef.current.stops;
     if (stops.length > 2 && r.legs[0] && idx >= r.legs[0].end - 3 && dist([pos.lon, pos.lat], [stops[1].lon, stops[1].lat]) < 120) {
@@ -465,9 +475,9 @@ export default function App() {
       return;
     }
     // Voice: once at ~400 m and again just before the turn.
-    const step = r.steps.find((s) => s.offset > r.cum[idx] + 8);
+    const step = r.turns.find((s) => s.offset > here + 8);
     if (step) {
-      const to = step.offset - r.cum[idx];
+      const to = step.offset - here;
       const id = `${step.offset}`;
       if (to < 60 && spoken.current !== `${id}n`) {
         spoken.current = `${id}n`;
@@ -557,6 +567,8 @@ export default function App() {
     if (!s) return;
     progRef.current = 0;
     setProgress(0);
+    alongRef.current = { along: 0, time: 0 };
+    setSpot({ along: 0, time: 0 });
     setRoutes([s.route]);
     setActive(0);
     toast(s.kind === 'weather' ? 'Switched to avoid the weather' : `Switched, saving ${dur(s.saves)}`);
@@ -651,9 +663,10 @@ export default function App() {
 
   const showRoutes = plan && ['plan', 'stops', 'drive'].includes(panel) ? routes : [];
   const idx = driving ? progress : 0;
-  const nextStep = driving && r ? r.steps.find((s) => s.offset > r.cum[idx] + 8) : null;
-  const remaining = r ? r.times[r.points.length - 1] - r.times[idx] : 0;
-  const remainingM = r ? r.meters - r.cum[idx] : 0;
+  const here = driving ? spot : { along: 0, time: 0 };
+  const nextStep = driving && r ? r.turns.find((s) => s.offset > here.along + 8) : null;
+  const remaining = r ? Math.max(0, r.times[r.points.length - 1] - here.time) : 0;
+  const remainingM = r ? Math.max(0, r.meters - here.along) : 0;
   // Which way the road goes here (used to point the camera before your heading is known).
   const routeBearing = useMemo(() => {
     if (!driving || !r) return null;
@@ -831,7 +844,7 @@ export default function App() {
         accent={theme.accent}
         routes={showRoutes}
         active={active}
-        progress={driving ? progress : 0}
+        snap={driving ? r : null}
         follow={driving && follow}
         followPad={{ bottom: Math.min(sheetH, window.innerHeight * 0.5) + 10, top: 150 }}
         followBearing={routeBearing}
@@ -850,7 +863,7 @@ export default function App() {
           maps<b>+</b>
         </div>
       )}
-      {driving && <ManeuverBanner key={nextStep ? nextStep.offset : 'none'} step={nextStep} metersTo={nextStep ? nextStep.offset - r.cum[idx] : 0} />}
+      {driving && <ManeuverBanner key={nextStep ? nextStep.offset : 'none'} step={nextStep} metersTo={nextStep ? nextStep.offset - here.along : 0} />}
 
       <div className={`fab-stack${driving ? ' drive-fabs' : ''}`}>
         <div className="fab-group glass">

@@ -78,6 +78,8 @@ export default async function handler(req, res) {
         msg: i.message || '',
         maneuver: i.maneuver || '',
         street: i.street || i.roadNumbers?.join(' / ') || '',
+        roads: i.roadNumbers || [],
+        type: i.instructionType || '', // TURN, ROAD_CHANGE, DIRECTION_INFO, LOCATION_ARRIVAL…
         lat: i.point && i.point.latitude,
         lon: i.point && i.point.longitude,
       }));

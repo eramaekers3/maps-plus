@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { loadStyle } from './mapStyle.js';
-import { bounds } from '../lib/geo.js';
+import { bounds, project } from '../lib/geo.js';
 import { createMotion } from './motion.js';
 
 const TRAFFIC = ['match', ['get', 'mag'], 1, '#ffcc33', 2, '#ff9500', 3, '#ff3b30', 4, '#a1101a', '#ffcc33'];
@@ -27,7 +27,7 @@ const doneData = (route, upto) =>
     ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route.points.slice(0, upto + 1) } }
     : { type: 'FeatureCollection', features: [] };
 
-const MapView = forwardRef(function MapView({ dark, accent, routes = [], active = 0, onPickRoute, markers = [], user, progress = 0, follow = false, followPad, followBearing, onLongPress, onTap, onMove, onDragStart, children }, ref) {
+const MapView = forwardRef(function MapView({ dark, accent, routes = [], active = 0, onPickRoute, markers = [], user, progress = 0, follow = false, followPad, followBearing, snap = null, onLongPress, onTap, onMove, onDragStart, children }, ref) {
   const el = useRef(null);
   const map = useRef(null);
   const [styleTick, setStyleTick] = useState(0);
@@ -128,7 +128,7 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
     const m = map.current;
     if (!m || !styleTick) return;
     if (!m.getSource('routes')) {
-      m.addSource('routes', { type: 'geojson', data: routeData([], 0) });
+      m.addSource('routes', { type: 'geojson', data: routeData([], 0), lineMetrics: true });
       m.addSource('traffic', { type: 'geojson', data: trafficData(null) });
       m.addSource('done', { type: 'geojson', data: doneData(null) });
       const before = m.getStyle().layers.find((l) => l.type === 'symbol' && /label|name|place/.test(l.id));
@@ -144,12 +144,17 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
     m.getSource('done').setData(doneData(routes[active], progress));
     // A brand-new set of routes draws itself from start to end; switching between them
     // or moving along one just updates.
-    const fresh = routes !== drawn.current.routes && routes.length > 0;
+    // (No draw-in while driving: the line's colors are being split at your position.)
+    const fresh = routes !== drawn.current.routes && routes.length > 0 && !snap;
     drawn.current.routes = routes;
     cancelAnimationFrame(drawn.current.raf);
     if (!fresh || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       m.getSource('routes').setData(routeData(routes, active));
-      m.getSource('traffic').setData(trafficData(routes[active]));
+      if (snap) {
+        // The frame loop redraws traffic ahead of you; make it start fresh.
+        snapRef.current.trafficKey = '';
+        snapRef.current.frac = -1;
+      } else m.getSource('traffic').setData(trafficData(routes[active]));
     } else {
       const t0 = performance.now();
       const dur = 750;
@@ -166,7 +171,7 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
     }
     m.setPaintProperty('route-line', 'line-color', accent);
     m.setPaintProperty('route-casing', 'line-color', shade(accent, 0.55));
-  }, [styleTick, routes, active, accent, progress, dark]);
+  }, [styleTick, routes, active, accent, progress, dark, snap]);
 
   // HTML markers.
   const mk = useRef(new Map());
@@ -219,6 +224,34 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
     if (user) motion.current.push(user);
   }, [user]);
 
+  // While driving: the route to lock the dot onto, with distances in map (Mercator) units so we
+  // can split its color at the dot exactly where the map draws it.
+  const snapRef = useRef({ route: null, merc: null, hint: -1, frac: -1, trafficKey: '' });
+  useEffect(() => {
+    const sr = snapRef.current;
+    sr.route = snap;
+    sr.hint = -1;
+    sr.frac = -1;
+    sr.trafficKey = '';
+    if (!snap) {
+      sr.merc = null;
+      const m = map.current;
+      if (m && m.getLayer('route-line')) m.setPaintProperty('route-line', 'line-gradient', undefined);
+      return;
+    }
+    const pts = snap.points;
+    const merc = new Float64Array(pts.length);
+    const y = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+    for (let i = 1; i < pts.length; i++) {
+      const dx = ((pts[i][0] - pts[i - 1][0]) * Math.PI) / 180;
+      const dy = y(pts[i][1]) - y(pts[i - 1][1]);
+      merc[i] = merc[i - 1] + Math.hypot(dx, dy);
+    }
+    sr.merc = merc;
+  }, [snap]);
+  const colorsRef = useRef({});
+  colorsRef.current = { accent, done: dark ? '#5c6270' : '#9aa3ad' };
+
   // Entering follow: one smooth camera move, then the frame loop keeps the camera on you.
   useEffect(() => {
     const m = map.current;
@@ -242,15 +275,47 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
       const mo = motion.current;
       if (!m || !mo.fix) return;
       const moved = mo.step();
+      // Lock onto the route when we're on it, so the dot rides the line.
+      let at = mo.disp;
+      const sr = snapRef.current;
+      if (sr.route && sr.merc && mo.disp) {
+        const pr = project(sr.route, [mo.disp.lon, mo.disp.lat], sr.hint);
+        if (pr.meters < 40) {
+          sr.hint = pr.index;
+          at = { lat: pr.point[1], lon: pr.point[0] };
+          const total = sr.merc[sr.merc.length - 1] || 1;
+          const f = (sr.merc[pr.index] + ((sr.merc[pr.index + 1] ?? sr.merc[pr.index]) - sr.merc[pr.index]) * pr.t) / total;
+          if (Math.abs(f - sr.frac) > 2e-6 && m.getLayer('route-line')) {
+            sr.frac = f;
+            const c = colorsRef.current;
+            m.setPaintProperty('route-line', 'line-gradient', ['step', ['line-progress'], c.done, Math.min(0.999999, Math.max(1e-6, f)), c.accent]);
+            // Traffic colors behind you disappear right at the dot too.
+            const segs = sr.route.traffic.filter((t) => t.to > pr.index && (t.mag > 0 || t.cat === 'JAM' || t.cat === 'ROAD_CLOSURE'));
+            const inside = segs.some((t) => t.from <= pr.index);
+            const key = `${segs.length}:${inside ? f.toFixed(6) : ''}`;
+            if (key !== sr.trafficKey && m.getSource('traffic')) {
+              sr.trafficKey = key;
+              m.getSource('traffic').setData({
+                type: 'FeatureCollection',
+                features: segs.map((t) => ({
+                  type: 'Feature',
+                  properties: { mag: t.cat === 'ROAD_CLOSURE' ? 4 : t.mag || 1 },
+                  geometry: { type: 'LineString', coordinates: t.from <= pr.index ? [pr.point, ...sr.route.points.slice(pr.index + 1, t.to + 1)] : sr.route.points.slice(t.from, t.to + 1) },
+                })),
+              });
+            }
+          }
+        }
+      }
       if (!me.current) {
         const node = document.createElement('div');
         node.className = 'me';
         node.innerHTML = '<i class="me-halo"></i><i class="me-cone"></i><i class="me-dot"></i>';
-        me.current = new maplibregl.Marker({ element: node, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true }).setLngLat([mo.disp.lon, mo.disp.lat]).addTo(m);
+        me.current = new maplibregl.Marker({ element: node, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true }).setLngLat([at.lon, at.lat]).addTo(m);
       }
       if (moved || !me.current._placed) {
         me.current._placed = true;
-        me.current.setLngLat([mo.disp.lon, mo.disp.lat]);
+        me.current.setLngLat([at.lon, at.lat]);
         if (mo.dispHeading != null) {
           me.current.getElement().classList.add('has-heading');
           me.current.setRotation(mo.dispHeading);
@@ -259,10 +324,10 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
       const f = followRef.current;
       if (f.on && performance.now() > f.readyAt && !m.isMoving()) {
         const b = mo.dispHeading ?? f.bearing;
-        m.jumpTo({ center: [mo.disp.lon, mo.disp.lat], ...(b != null ? { bearing: b } : {}) });
+        m.jumpTo({ center: [at.lon, at.lat], ...(b != null ? { bearing: b } : {}) });
       } else if (f.on && performance.now() > f.readyAt && moved) {
         // Pinching while following: keep centered without fighting the zoom.
-        m.setCenter([mo.disp.lon, mo.disp.lat]);
+        m.setCenter([at.lon, at.lat]);
       }
     };
     raf = requestAnimationFrame(frame);
