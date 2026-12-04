@@ -34,6 +34,11 @@ export async function search(q, near) {
   return (await call(`/api/search?${u}`)).results;
 }
 
-export async function along(points, kind, maxDetour = 600) {
-  return (await call('/api/along', { points, kind, maxDetour })).results;
+export async function along(points, kind, maxDetour = 600, query) {
+  return (await call('/api/along', { points, kind, maxDetour, query })).results;
+}
+
+/** Gas prices along a stretch of route: { available, stations: [{ lat, lon, price }] }. */
+export async function gasPrices(points, fuel) {
+  return call('/api/prices', { points, fuel });
 }

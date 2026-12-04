@@ -10,10 +10,11 @@ import DrivePanel, { TurnCard, Suggestion } from './views/DrivePanel.jsx';
 import { SettingsSheet, SaveTripSheet, LookSheet } from './views/Sheets.jsx';
 import { useApplyTheme, useThemePrefs } from './lib/theme.js';
 import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip, setSettings } from './store.js';
-import { getRoutes, search, along } from './lib/api.js';
+import { getRoutes, search, along, gasPrices } from './lib/api.js';
+import { rankStops } from './lib/stops.js';
 import { weatherAlong, worst, icon as wxIcon } from './lib/weather.js';
 import { describe, placeOf } from './lib/recommend.js';
-import { dist, nearest, project, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
+import { dist, project, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
 import { dur, clock, miles } from './lib/format.js';
 import { unlockSound, chime, speak } from './lib/sound.js';
 
@@ -321,19 +322,33 @@ export default function App() {
       setPoiErr('');
       setPoiInfo(info);
       try {
-        const found = await along(slice(r, i0, i1), q.kind, 480);
+        // Regular search, plus a wider look for your favorites, plus gas prices (if set up).
+        const favs = ((settings.favBrands || {})[q.kind] || []).slice(0, 4);
+        const w0 = target != null ? indexAtTime(r, Math.max(baseT, target - 25 * 60)) : i0;
+        const w1 = target != null ? indexAtTime(r, target + 25 * 60) : i1;
+        const [found, favFound, priceRes] = await Promise.all([
+          along(slice(r, i0, i1), q.kind, 480),
+          Promise.all(favs.map((f) => along(slice(r, w0, Math.max(w1, w0 + 2)), 'brand', 600, f).catch(() => []))).then((x) => x.flat()),
+          q.kind === 'gas' ? gasPrices(slice(r, Math.min(i0, w0), Math.max(i1, w1)), settings.fuelType || 'REGULAR_UNLEADED').catch(() => ({ stations: [] })) : Promise.resolve({ stations: [] }),
+        ]);
         if (gone) return;
-        const scored = found.map((p) => {
-          const n = nearest({ points: r.points }, [p.lon, p.lat], i0);
-          const idx = n.index;
-          const o = { ...p, idx, inSec: r.times[idx] - baseT, etaAt: startMs + r.times[idx] * 1000 };
-          if (fuel) {
-            o.fuelLeft = fuel.left - (r.cum[idx] - fuel.baseD) / 1609.344;
-            o.score = (fuel.end - r.cum[idx]) / 1609.344 / 8 + ((p.detour || 0) / 60) * 1.6;
-          } else o.score = Math.abs(r.times[idx] - target) / 60 + ((p.detour || 0) / 60) * 1.6;
-          return o;
+        const ranked = rankStops({
+          found,
+          favFound: favFound.filter((p) => favs.some((f) => `${p.brand || ''} ${p.name}`.toLowerCase().includes(f.toLowerCase()))),
+          prices: priceRes.stations || [],
+          r,
+          i0: Math.min(i0, w0),
+          i1: Math.max(i1, w1),
+          baseT,
+          startMs,
+          target,
+          fuel,
+          favs,
+          tankGallons: settings.tankGallons || 14,
+          rangeMiles: settings.rangeMiles || 300,
         });
-        scored.sort((a, b) => a.score - b.score);
+        const scored = ranked.list;
+        if (q.kind === 'gas' && priceRes.available === false && priceRes.capped) setPoiInfo((x) => [x, 'Gas prices are paused until tomorrow (daily limit).'].filter(Boolean).join(' '));
         setPois(scored.slice(0, 8));
         setPicked(null);
         setStopsQ((x) => (x.searched ? x : { ...x, searched: true }));
@@ -348,7 +363,7 @@ export default function App() {
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panel, stopsQ.kind, stopsQ.mode, stopsQ.minutes, stopsQ.fuelUnit, stopsQ.milesLeft, stopsQ.pct, routes, active]);
+  }, [panel, stopsQ.kind, stopsQ.mode, stopsQ.minutes, stopsQ.fuelUnit, stopsQ.milesLeft, stopsQ.pct, routes, active, settings.favBrands, settings.fuelType]);
 
   const addPoi = (p) => {
     const r = routes[active];
@@ -701,7 +716,7 @@ export default function App() {
     }
     if (panel === 'stops') {
       const icon = KINDS.find((k) => k.id === stopsQ.kind).icon;
-      pois.forEach((p, i) => out.push({ id: `poi${p.id || i}`, kind: 'poi', lat: p.lat, lon: p.lon, icon, active: picked && picked.id === p.id, label: i < 3 ? p.brand || p.name : '', onClick: () => setPicked(p) }));
+      pois.forEach((p, i) => out.push({ id: `poi${p.id || i}`, kind: 'poi', lat: p.lat, lon: p.lon, icon, active: picked && picked.id === p.id, label: p.price != null ? `$${p.price.toFixed(2)}` : i < 3 ? p.brand || p.name : '', onClick: () => setPicked(p) }));
     }
     if (panel === 'home') places.forEach((p) => out.push({ id: `fav${p.id}`, kind: 'fav', lat: p.lat, lon: p.lon, icon: p.kind === 'home' ? 'home' : p.kind === 'work' ? 'work' : 'heartOn', onClick: () => showPlace(p) }));
     return out;
@@ -841,6 +856,17 @@ export default function App() {
         info={poiInfo}
         picked={picked}
         routeSeconds={remaining}
+        favs={(settings.favBrands || {})[stopsQ.kind] || []}
+        onFav={(name) => {
+          const all = { gas: [], food: [], coffee: [], ...(settings.favBrands || {}) };
+          const list = all[stopsQ.kind] || [];
+          if (!list.some((f) => f.toLowerCase() === name.toLowerCase())) setSettings({ favBrands: { ...all, [stopsQ.kind]: [...list, name] } });
+          toast(`${name} added to favorites`);
+        }}
+        onUnfav={(name) => {
+          const all = { gas: [], food: [], coffee: [], ...(settings.favBrands || {}) };
+          setSettings({ favBrands: { ...all, [stopsQ.kind]: (all[stopsQ.kind] || []).filter((f) => f !== name) } });
+        }}
         onPick={setPicked}
         onAdd={addPoi}
         onClose={() => {

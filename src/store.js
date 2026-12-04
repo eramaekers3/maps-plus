@@ -15,6 +15,9 @@ const DEFAULT = {
     avoidHighways: false,
     avoidFerries: false,
     checkEvery: 4, // minutes between traffic checks while driving
+    fuelType: 'REGULAR_UNLEADED', // for gas prices
+    tankGallons: 14,
+    favBrands: { gas: [], food: [], coffee: [] }, // favorite places, ranked first
     mapLook: 'warm', // map colors: warm | classic | graphite | original
     sound: 'chime', // turn alerts: chime (mixes with music) | voice | off
   },

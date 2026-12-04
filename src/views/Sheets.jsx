@@ -65,6 +65,23 @@ export function SettingsSheet({ onClose }) {
         <input className="input" inputMode="numeric" value={settings.rangeMiles} onChange={(e) => setSettings({ rangeMiles: +e.target.value.replace(/\D/g, '') || 0 })} />
       </Field>
 
+      <Field label="Fuel you buy" hint="Used to compare gas prices.">
+        <Seg
+          small
+          value={settings.fuelType || 'REGULAR_UNLEADED'}
+          options={[
+            { id: 'REGULAR_UNLEADED', name: 'Regular' },
+            { id: 'MIDGRADE', name: 'Mid' },
+            { id: 'PREMIUM', name: 'Premium' },
+            { id: 'DIESEL', name: 'Diesel' },
+          ]}
+          onChange={(v) => setSettings({ fuelType: v })}
+        />
+      </Field>
+      <Field label="Tank size (gallons)" hint="Used to figure what a cheaper station saves you per fill-up.">
+        <input className="input" inputMode="numeric" value={settings.tankGallons || 14} onChange={(e) => setSettings({ tankGallons: +e.target.value.replace(/\D/g, '') || 0 })} />
+      </Field>
+
       <div className="sub-head">Routes</div>
       <Toggle title="Avoid tolls" checked={settings.avoidTolls} onChange={(v) => setSettings({ avoidTolls: v })} />
       <Toggle title="Avoid highways" checked={settings.avoidHighways} onChange={(v) => setSettings({ avoidHighways: v })} />

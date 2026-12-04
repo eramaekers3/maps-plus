@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Icon, Seg, Loading } from '../components/ui.jsx';
 import { clock, dur } from '../lib/format.js';
 
@@ -8,14 +9,17 @@ export const KINDS = [
 ];
 const MINS = [15, 30, 45, 60, 90, 120];
 
-export default function StopsPanel({ q, setQ, rangeMiles, results, loading, error, info, picked, onPick, onAdd, onClose, routeSeconds }) {
+export default function StopsPanel({ q, setQ, rangeMiles, results, loading, error, info, picked, onPick, onAdd, onClose, routeSeconds, favs = [], onFav, onUnfav }) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const label = KINDS.find((k) => k.id === q.kind).name.toLowerCase();
   const maxMin = Math.max(15, Math.min(600, Math.floor((routeSeconds || 3600) / 60) - 5));
   return (
     <div className="panel">
       <div className="panel-head">
         <div className="grow">
           <h2>Stops on the way</h2>
-          <p>Ranked by when you&apos;ll reach them and how much time the detour adds</p>
+          <p>Ranked by timing, detour time{q.kind === 'gas' ? ', price' : ''} and your favorites</p>
         </div>
         <button className="close-x" onClick={onClose} aria-label="Back">
           <Icon name="x" size={18} />
@@ -90,6 +94,35 @@ export default function StopsPanel({ q, setQ, rangeMiles, results, loading, erro
         </div>
       )}
 
+      <div className="fav-brands">
+        <span className="fb-title"><Icon name="heartOn" size={15} /> Favorite {label}</span>
+        <div className="chips">
+          {favs.map((f) => (
+            <button key={f} className="chip on" onClick={() => onUnfav(f)} aria-label={`Remove ${f}`}>
+              {f} <Icon name="x" size={13} />
+            </button>
+          ))}
+          {adding ? (
+            <form
+              className="fb-add"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (name.trim()) onFav(name.trim());
+                setName('');
+                setAdding(false);
+              }}
+            >
+              <input className="input" autoFocus value={name} placeholder={q.kind === 'gas' ? "Casey's, QuikTrip…" : q.kind === 'coffee' ? 'Starbucks, Scooters…' : 'Chick-fil-A, Raising Cane’s…'} onChange={(e) => setName(e.target.value)} onBlur={() => !name && setAdding(false)} />
+            </form>
+          ) : (
+            <button className="chip" onClick={() => setAdding(true)}>
+              <Icon name="plus" size={13} /> Add
+            </button>
+          )}
+        </div>
+        {!favs.length && !adding && <small>Favorites are picked over places that are only a little closer to your time.</small>}
+      </div>
+
       {info && <div className="fuel-msg">{info}</div>}
       {error && <p className="error">{error}</p>}
       {loading && <Loading>Finding {KINDS.find((k) => k.id === q.kind).name.toLowerCase()} along your route…</Loading>}
@@ -106,10 +139,16 @@ export default function StopsPanel({ q, setQ, rangeMiles, results, loading, erro
                 <small>{p.address}</small>
                 <span className="poi-meta">
                   {i === 0 && <span className="tag acc">Best pick</span>}
-                  <span className="tag">{p.etaAt ? `${clock(p.etaAt)} · in ${dur(p.inSec)}` : ''}</span>
-                  {p.detour != null && <span className={`tag${p.detour <= 120 ? ' good' : p.detour > 420 ? ' warn' : ''}`}>{p.detour <= 60 ? 'On the way' : `+${dur(p.detour)} detour`}</span>}
-                  {p.fuelLeft != null && <span className={`tag${p.fuelLeft < 40 ? ' warn' : ''}`}>~{Math.round(p.fuelLeft)} mi left in tank</span>}
+                  {p.fav && <span className="tag fav"><Icon name="heartOn" size={11} /> Favorite</span>}
+                  {p.price != null && <span className={`tag price${p.cheapest ? ' good' : ''}`}>${p.price.toFixed(2)}{p.cheapest ? ' · Cheapest' : ''}</span>}
+                  {p.saves != null && p.saves >= 0.5 && <span className="tag good">Saves ${p.saves.toFixed(2)}</span>}
                 </span>
+                <small className="poi-when">
+                  {[p.etaAt ? `${clock(p.etaAt)} · in ${dur(p.inSec)}` : '', p.detour != null ? (p.detour <= 60 ? 'on the way' : `+${dur(p.detour)} detour${p.estimated ? ' (est.)' : ''}`) : '', p.fuelLeft != null ? `~${Math.round(p.fuelLeft)} mi left in tank` : ''].filter(Boolean).join(' · ')}
+                </small>
+              </button>
+              <button className={`heart-btn${p.fav ? ' on' : ''}`} onClick={() => (p.fav ? onUnfav(favs.find((f) => `${p.brand || ''} ${p.name}`.toLowerCase().includes(f.toLowerCase()))) : onFav(p.brand || p.name))} aria-label={p.fav ? 'Remove favorite' : 'Add to favorites'}>
+                <Icon name={p.fav ? 'heartOn' : 'heart'} size={18} />
               </button>
               <button className="add-btn" onClick={() => onAdd(p)} aria-label="Add as a stop">
                 <Icon name="plus" size={18} />
