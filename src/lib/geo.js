@@ -1,0 +1,139 @@
+// Geometry for a route: distances along it, the time you'll reach any point on it, and
+// slices of it. Points are [lon, lat].
+
+const R = 6371008.8;
+const rad = (d) => (d * Math.PI) / 180;
+
+export function dist([lon1, lat1], [lon2, lat2]) {
+  const dLat = rad(lat2 - lat1);
+  const dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+/** Prepares a route from /api/route for quick lookups (adds cum distances, times per point). */
+export function prepare(route) {
+  const pts = route.points;
+  const cum = new Float64Array(pts.length);
+  for (let i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + dist(pts[i - 1], pts[i]);
+  const scale = cum[pts.length - 1] ? route.meters / cum[pts.length - 1] : 1;
+  for (let i = 1; i < pts.length; i++) cum[i] *= scale;
+
+  // Time at each point, from the guidance steps (they carry offset + cumulative time,
+  // which already includes the predicted traffic on each stretch).
+  const knots = [{ offset: 0, time: 0 }];
+  for (const s of route.steps || []) if (s.offset > knots[knots.length - 1].offset) knots.push({ offset: s.offset, time: s.time });
+  if (knots[knots.length - 1].offset < route.meters) knots.push({ offset: route.meters, time: route.seconds });
+  const times = new Float64Array(pts.length);
+  let k = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const d = cum[i];
+    while (k < knots.length - 2 && knots[k + 1].offset < d) k++;
+    const a = knots[k];
+    const b = knots[k + 1] || a;
+    const f = b.offset > a.offset ? Math.min(1, Math.max(0, (d - a.offset) / (b.offset - a.offset))) : 0;
+    times[i] = a.time + f * (b.time - a.time);
+  }
+  return { ...route, cum, times };
+}
+
+/** Index of the first point reached at or after `seconds` into the drive. */
+export function indexAtTime(r, seconds) {
+  const t = r.times;
+  let lo = 0;
+  let hi = t.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (t[mid] < seconds) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+export function indexAtMeters(r, meters) {
+  const c = r.cum;
+  let lo = 0;
+  let hi = c.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (c[mid] < meters) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Nearest route point to a position (searching near `hint` first, for drive mode). */
+export function nearest(r, p, hint = -1) {
+  const pts = r.points;
+  let best = -1;
+  let bestD = Infinity;
+  const scan = (from, to) => {
+    for (let i = Math.max(0, from); i < Math.min(pts.length, to); i++) {
+      const d = dist(pts[i], p);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+  };
+  if (hint >= 0) scan(hint - 20, hint + 400);
+  if (bestD > 300) scan(0, pts.length);
+  return { index: best, meters: bestD };
+}
+
+export function slice(r, from, to) {
+  return r.points.slice(Math.max(0, from), Math.min(r.points.length, to + 1));
+}
+
+export function bounds(points) {
+  let w = 180;
+  let s = 90;
+  let e = -180;
+  let n = -90;
+  for (const [x, y] of points) {
+    if (x < w) w = x;
+    if (x > e) e = x;
+    if (y < s) s = y;
+    if (y > n) n = y;
+  }
+  return [
+    [w, s],
+    [e, n],
+  ];
+}
+
+/** How much two routes share (0..1), sampling one against the other. */
+export function overlap(a, b) {
+  const step = Math.max(1, Math.floor(a.points.length / 60));
+  let hit = 0;
+  let n = 0;
+  for (let i = 0; i < a.points.length; i += step) {
+    n++;
+    let close = false;
+    const p = a.points[i];
+    const bs = Math.max(1, Math.floor(b.points.length / 1500));
+    for (let j = 0; j < b.points.length; j += bs) {
+      if (dist(p, b.points[j]) < 120) {
+        close = true;
+        break;
+      }
+    }
+    if (close) hit++;
+  }
+  return n ? hit / n : 0;
+}
+
+/** The biggest road name on a route, to label it "via I-80". */
+export function viaName(route) {
+  const byStreet = new Map();
+  const steps = route.steps || [];
+  for (let i = 0; i < steps.length - 1; i++) {
+    const s = steps[i];
+    if (!s.street) continue;
+    const len = steps[i + 1].offset - s.offset;
+    byStreet.set(s.street, (byStreet.get(s.street) || 0) + len);
+  }
+  let best = '';
+  let bestLen = 0;
+  for (const [k, v] of byStreet) if (v > bestLen) (best = k), (bestLen = v);
+  return best;
+}

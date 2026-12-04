@@ -1,0 +1,899 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import MapView from './map/MapView.jsx';
+import CardSheet from './components/CardSheet.jsx';
+import { Icon, Toast } from './components/ui.jsx';
+import { toast } from './components/toast.js';
+import { HomePanel, SearchPanel, PlacePanel } from './views/HomePanel.jsx';
+import PlanPanel from './views/PlanPanel.jsx';
+import StopsPanel, { KINDS } from './views/StopsPanel.jsx';
+import DrivePanel, { ManeuverBanner, Suggestion } from './views/DrivePanel.jsx';
+import { SettingsSheet, SaveTripSheet } from './views/Sheets.jsx';
+import { useApplyTheme, useThemePrefs } from './lib/theme.js';
+import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip } from './store.js';
+import { getRoutes, search, along } from './lib/api.js';
+import { weatherAlong, worst } from './lib/weather.js';
+import { describe, placeOf } from './lib/recommend.js';
+import { dist, nearest, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
+import { dur, clock, miles } from './lib/format.js';
+
+let seq = 1;
+const kk = () => `s${seq++}`;
+const ME = () => ({ me: true, name: 'My Location', key: kk() });
+const near = (a, b) => Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lon - b.lon) < 1e-4;
+
+function useDark() {
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
+  useEffect(() => {
+    const o = new MutationObserver(() => setDark(document.documentElement.dataset.theme === 'dark'));
+    o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => o.disconnect();
+  }, []);
+  return dark;
+}
+
+export default function App() {
+  useApplyTheme();
+  useAuth();
+  const theme = useThemePrefs();
+  const dark = useDark();
+  const { places, trips, recents, settings, user } = useStore();
+  const mapRef = useRef(null);
+
+  /* ---------- Where you are ---------- */
+  const [pos, setPos] = useState(null);
+  const posRef = useRef(null);
+  const [driving, setDriving] = useState(false);
+  const centered = useRef(false);
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+    const id = navigator.geolocation.watchPosition(
+      (p) => {
+        const c = p.coords;
+        const next = { lat: c.latitude, lon: c.longitude, acc: c.accuracy, heading: c.speed > 1 ? c.heading : null, speed: c.speed, t: p.timestamp };
+        posRef.current = next;
+        setPos(next);
+        if (!centered.current && mapRef.current && mapRef.current.map) {
+          centered.current = true;
+          mapRef.current.flyTo(next, 13);
+        }
+      },
+      () => {},
+      { enableHighAccuracy: driving, maximumAge: driving ? 1000 : 10000, timeout: 20000 }
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, [driving]);
+
+  /* ---------- The card ---------- */
+  const [panel, setPanel] = useState('home');
+  const [detent, setDetent] = useState('half');
+  const [sheetH, setSheetH] = useState(300);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const pad = useCallback(() => ({ bottom: Math.min(sheetH, window.innerHeight * 0.55) + 20, top: driving ? 150 : 90 }), [sheetH, driving]);
+
+  /* ---------- Search ---------- */
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [searchErr, setSearchErr] = useState('');
+  const [searchFor, setSearchFor] = useState(null); // {slot} | {add} | {fav}
+  useEffect(() => {
+    if (panel !== 'search') return;
+    const q = query.trim();
+    if (q.length < 2) {
+      setResults([]);
+      setSearchErr('');
+      return;
+    }
+    let gone = false;
+    setSearching(true);
+    const t = setTimeout(() => {
+      const c = posRef.current || (mapRef.current && mapRef.current.center());
+      search(q, c)
+        .then((r) => !gone && (setResults(r), setSearchErr('')))
+        .catch((e) => !gone && setSearchErr(e.message))
+        .finally(() => !gone && setSearching(false));
+    }, 260);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
+  }, [query, panel]);
+
+  const openSearch = (forWhat = null) => {
+    setSearchFor(forWhat);
+    setQuery('');
+    setResults([]);
+    setPanel('search');
+    setDetent('full');
+  };
+
+  /* ---------- A place ---------- */
+  const [place, setPlace] = useState(null);
+  const showPlace = (p) => {
+    setPlace(p);
+    setPanel('place');
+    setDetent('half');
+    setTimeout(() => mapRef.current && mapRef.current.flyTo(p, 15, pad()), 50);
+  };
+
+  /* ---------- Directions ---------- */
+  const [plan, setPlanRaw] = useState(null);
+  const planRef = useRef(null);
+  const setPlan = (p) => {
+    const next = typeof p === 'function' ? p(planRef.current) : p;
+    planRef.current = next;
+    setPlanRaw(next);
+  };
+  const [routes, setRoutes] = useState([]);
+  const [active, setActive] = useState(0);
+  const [routing, setRouting] = useState(false);
+  const [routeErr, setRouteErr] = useState('');
+  const [weather, setWeather] = useState([]);
+  const [rec, setRec] = useState(null);
+  const [best, setBest] = useState(null);
+  const [rerouteTick, setRerouteTick] = useState(0);
+  const reqId = useRef(0);
+  const routesRef = useRef([]);
+  routesRef.current = routes;
+  const activeRef = useRef(0);
+  activeRef.current = active;
+
+  const startDirections = (dest) => {
+    addRecent(dest);
+    setPlan({ stops: [ME(), { ...dest, key: kk() }], when: { mode: 'now', time: Date.now() }, tripId: null, name: '' });
+    setRoutes([]);
+    setBest(null);
+    setPanel('plan');
+    setDetent('half');
+  };
+  const insertBeforeEnd = (p) => {
+    setPlan((cur) => ({ ...cur, stops: [...cur.stops.slice(0, -1), { ...p, key: kk() }, cur.stops[cur.stops.length - 1]] }));
+  };
+
+  const avoid = [settings.avoidTolls && 'tollRoads', settings.avoidHighways && 'motorways', settings.avoidFerries && 'ferries'].filter(Boolean);
+  const stopsKey = plan ? plan.stops.map((s) => (s.me ? 'me' : `${s.lat.toFixed(5)},${s.lon.toFixed(5)}`)).join('|') : '';
+  const whenKey = plan ? `${plan.when.mode}:${plan.when.mode === 'now' ? '' : plan.when.time}` : '';
+  const routeKey = `${stopsKey}#${driving ? 'drive' : whenKey}#${avoid.join(',')}#${rerouteTick}`;
+
+  const resolve = (stops) => {
+    const out = [];
+    for (const s of stops) {
+      if (s.me) {
+        if (!posRef.current) return { error: 'Turn on Location for maps+ (or pick a starting point) to get directions.' };
+        out.push({ lat: posRef.current.lat, lon: posRef.current.lon });
+      } else out.push({ lat: s.lat, lon: s.lon });
+    }
+    return { points: out };
+  };
+
+  useEffect(() => setBest(null), [stopsKey]);
+
+  useEffect(() => {
+    if (!plan || plan.stops.length < 2) return;
+    const id = ++reqId.current;
+    setRouting(true);
+    setRouteErr('');
+    const t = setTimeout(async () => {
+      const res = resolve(plan.stops);
+      if (res.error) {
+        if (id === reqId.current) {
+          setRouteErr(res.error);
+          setRouting(false);
+          setRoutes([]);
+        }
+        return;
+      }
+      try {
+        const when = driving ? { mode: 'now' } : plan.when;
+        const rs = await getRoutes(res.points, { when, alternatives: res.points.length === 2 && !driving, avoid });
+        if (id !== reqId.current) return;
+        setRoutes(rs);
+        setActive(0);
+        setWeather([]);
+        setRec(describe(rs, []));
+        if (driving) {
+          progRef.current = 0;
+          setProgress(0);
+        } else if (rs[0]) setTimeout(() => mapRef.current && mapRef.current.fit(rs.flatMap((r) => r.points.filter((_, i) => i % 20 === 0)), pad()), 30);
+        const ws = await Promise.all(rs.map((r) => weatherAlong(r, driving ? Date.now() : Date.parse(r.departure) || Date.now()).catch(() => ({ spots: [] }))));
+        if (id !== reqId.current) return;
+        setWeather(ws);
+        const d = describe(rs, ws);
+        setRec(d);
+        if (!driving) setActive(d.best);
+      } catch (e) {
+        if (id === reqId.current) {
+          setRouteErr(e.message);
+          setRoutes([]);
+        }
+      } finally {
+        if (id === reqId.current) setRouting(false);
+      }
+    }, 200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey]);
+
+  const bestTime = async () => {
+    const res = resolve(plan.stops);
+    if (res.error) return toast(res.error);
+    const now = Date.now();
+    const base = plan.when.mode === 'depart' ? plan.when.time : now;
+    const offs = plan.when.mode === 'depart' ? [-90, -60, -30, 0, 30, 60, 90] : [0, 30, 60, 90, 120, 150, 180];
+    const times = offs.map((m) => Math.round((base + m * 60000) / 60000) * 60000).filter((t) => t >= now - 60000);
+    setBest({ loading: true, items: [] });
+    try {
+      const items = await Promise.all(
+        times.map((t) => {
+          const isNow = t <= now + 90000;
+          return getRoutes(res.points, { when: isNow ? { mode: 'now' } : { mode: 'depart', time: t }, alternatives: false, summaryOnly: true, avoid }).then((rs) => ({ at: isNow ? now : t, seconds: rs[0].seconds, now: isNow }));
+        })
+      );
+      setBest({ loading: false, items });
+    } catch (e) {
+      setBest({ loading: false, error: e.message, items: [] });
+    }
+  };
+
+  /* ---------- Stops along the way ---------- */
+  const [stopsQ, setStopsQ] = useState({ kind: 'gas', mode: 'time', minutes: 45, fuelUnit: 'miles', milesLeft: '', pct: '', searched: false });
+  const [pois, setPois] = useState([]);
+  const [poiLoading, setPoiLoading] = useState(false);
+  const [poiErr, setPoiErr] = useState('');
+  const [poiInfo, setPoiInfo] = useState('');
+  const [picked, setPicked] = useState(null);
+  const [progress, setProgress] = useState(0);
+  const progRef = useRef(0);
+
+  useEffect(() => {
+    if (panel !== 'stops' || !routes[active]) return;
+    let gone = false;
+    const t = setTimeout(async () => {
+      const r = routes[active];
+      const last = r.points.length - 1;
+      const base = driving ? progRef.current : 0;
+      const baseT = r.times[base];
+      const baseD = r.cum[base];
+      const startMs = driving ? Date.now() - baseT * 1000 : Date.parse(r.departure) || Date.now();
+      let i0;
+      let i1;
+      let info = '';
+      let target = null;
+      let fuel = null;
+      const q = stopsQ;
+      if (q.kind === 'gas' && q.mode === 'fuel') {
+        const left = q.fuelUnit === 'pct' ? (+q.pct / 100) * (settings.rangeMiles || 300) : +q.milesLeft;
+        if (!left) {
+          setPois([]);
+          setPoiInfo('Enter how much fuel you have and I’ll find gas before you run low.');
+          setPoiErr('');
+          return;
+        }
+        const reserve = Math.max(15, 0.12 * (settings.rangeMiles || 300));
+        const usable = (left - reserve) * 1609.344;
+        const remaining = r.meters - baseD;
+        if (usable <= 0) {
+          i0 = base;
+          i1 = indexAtMeters(r, baseD + 20 * 1609.344);
+          info = `You’re running low. Here’s the closest gas ahead.`;
+        } else if (remaining < usable * 0.95) {
+          i0 = indexAtMeters(r, Math.max(baseD, r.meters - 40 * 1609.344));
+          i1 = last;
+          info = `You can make it to ${plan.stops[plan.stops.length - 1].name} with about ${Math.round(left - remaining / 1609.344)} mi to spare. Gas near the end of the drive:`;
+        } else {
+          i0 = indexAtMeters(r, baseD + usable * 0.5);
+          i1 = indexAtMeters(r, baseD + usable);
+          info = `Fill up within the next ${Math.round(usable / 1609.344)} mi. These keep a ${Math.round(reserve)} mi cushion, best picks get the most out of your tank.`;
+        }
+        fuel = { left, baseD, end: r.cum[i1] };
+      } else {
+        target = baseT + q.minutes * 60;
+        if (target > r.times[last]) {
+          info = `You’ll arrive before then, so here are options near the end.`;
+          target = r.times[last] - 300;
+        }
+        i0 = indexAtTime(r, Math.max(baseT, target - 12 * 60));
+        i1 = indexAtTime(r, target + 12 * 60);
+      }
+      if (i1 - i0 < 2) i1 = Math.min(last, i0 + 2);
+      setPoiLoading(true);
+      setPoiErr('');
+      setPoiInfo(info);
+      try {
+        const found = await along(slice(r, i0, i1), q.kind, 480);
+        if (gone) return;
+        const scored = found.map((p) => {
+          const n = nearest({ points: r.points }, [p.lon, p.lat], i0);
+          const idx = n.index;
+          const o = { ...p, idx, inSec: r.times[idx] - baseT, etaAt: startMs + r.times[idx] * 1000 };
+          if (fuel) {
+            o.fuelLeft = fuel.left - (r.cum[idx] - fuel.baseD) / 1609.344;
+            o.score = (fuel.end - r.cum[idx]) / 1609.344 / 8 + ((p.detour || 0) / 60) * 1.6;
+          } else o.score = Math.abs(r.times[idx] - target) / 60 + ((p.detour || 0) / 60) * 1.6;
+          return o;
+        });
+        scored.sort((a, b) => a.score - b.score);
+        setPois(scored.slice(0, 8));
+        setPicked(null);
+        setStopsQ((x) => (x.searched ? x : { ...x, searched: true }));
+      } catch (e) {
+        if (!gone) setPoiErr(e.message);
+      } finally {
+        if (!gone) setPoiLoading(false);
+      }
+    }, 450);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel, stopsQ.kind, stopsQ.mode, stopsQ.minutes, stopsQ.fuelUnit, stopsQ.milesLeft, stopsQ.pct, routes, active]);
+
+  const addPoi = (p) => {
+    const r = routes[active];
+    let leg = r.legs.findIndex((l) => p.idx <= l.end);
+    if (leg < 0) leg = r.legs.length - 1;
+    setPlan((cur) => {
+      const stops = [...cur.stops];
+      stops.splice(leg + 1, 0, { name: p.brand && !p.name.includes(p.brand) ? `${p.brand} ${p.name}` : p.name, address: p.address, lat: p.lat, lon: p.lon, key: kk() });
+      return { ...cur, stops };
+    });
+    toast(`Added ${p.brand || p.name} as a stop`);
+    setPois([]);
+    setPanel(driving ? 'drive' : 'plan');
+    setDetent(driving ? 'peek' : 'half');
+  };
+
+  /* ---------- Driving ---------- */
+  const [follow, setFollow] = useState(true);
+  const [suggestion, setSuggestion] = useState(null);
+  const [ahead, setAhead] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [lastCheck, setLastCheck] = useState(null);
+  const [voice, setVoice] = useState(true);
+  const off = useRef(0);
+  const spoken = useRef('');
+  const dismissed = useRef(0);
+  const wake = useRef(null);
+
+  const startDrive = async () => {
+    if (!posRef.current) return toast('Turn on Location for maps+ to drive.');
+    setPlan((p) => ({ ...p, when: { mode: 'now', time: Date.now() }, stops: p.stops[0].me ? p.stops : [ME(), ...p.stops] }));
+    setDriving(true);
+    setFollow(true);
+    setSuggestion(null);
+    setAhead(null);
+    dismissed.current = 0;
+    progRef.current = 0;
+    setProgress(0);
+    setPanel('drive');
+    setDetent('peek');
+    try {
+      wake.current = await navigator.wakeLock?.request('screen');
+    } catch {
+      /* not allowed */
+    }
+    if (voice && 'speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('Starting route.'));
+  };
+  const endDrive = () => {
+    setDriving(false);
+    setSuggestion(null);
+    setAhead(null);
+    setPanel('plan');
+    setDetent('half');
+    mapRef.current && mapRef.current.flat();
+    try {
+      wake.current && wake.current.release();
+    } catch {
+      /* ignore */
+    }
+    wake.current = null;
+  };
+  useEffect(() => {
+    if (!driving) return;
+    const again = async () => {
+      if (document.visibilityState === 'visible' && !wake.current) {
+        try {
+          wake.current = await navigator.wakeLock?.request('screen');
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
+  }, [driving]);
+
+  const r = routes[active];
+  const say = (text) => {
+    if (!voice || !('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  };
+
+  // Each new position: progress along the route, off-route, arrivals, camera.
+  useEffect(() => {
+    if (!driving || !pos || !r) return;
+    const n = nearest(r, [pos.lon, pos.lat], progRef.current);
+    if (n.meters > 80 && (pos.acc || 0) < 60) {
+      off.current++;
+      if (off.current >= 3) {
+        off.current = 0;
+        toast('Rerouting…');
+        setRerouteTick((x) => x + 1);
+      }
+    } else {
+      off.current = 0;
+      if (n.index >= progRef.current - 5) {
+        progRef.current = n.index;
+        setProgress(n.index);
+      }
+    }
+    const idx = progRef.current;
+    // Reached a stop on the way.
+    const stops = planRef.current.stops;
+    if (stops.length > 2 && r.legs[0] && idx >= r.legs[0].end - 3 && dist([pos.lon, pos.lat], [stops[1].lon, stops[1].lat]) < 120) {
+      toast(`Arrived at ${stops[1].name}`);
+      say(`Arrived at ${stops[1].name}.`);
+      setPlan((p) => ({ ...p, stops: [p.stops[0], ...p.stops.slice(2)] }));
+      return;
+    }
+    // Reached the destination.
+    const lastPt = r.points[r.points.length - 1];
+    if (idx >= r.points.length - 4 && dist([pos.lon, pos.lat], lastPt) < 80) {
+      say('You have arrived.');
+      toast(`Arrived at ${stops[stops.length - 1].name}`);
+      endDrive();
+      return;
+    }
+    if (follow && mapRef.current) {
+      const a = r.points[idx];
+      const b = r.points[Math.min(r.points.length - 1, idx + 6)];
+      const bearing = pos.heading != null ? pos.heading : (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI;
+      mapRef.current.follow(pos, bearing, { bottom: sheetH + 10, top: 140 });
+    }
+    // Voice: once at ~400 m and again just before the turn.
+    const step = r.steps.find((s) => s.offset > r.cum[idx] + 8);
+    if (step) {
+      const to = step.offset - r.cum[idx];
+      const id = `${step.offset}`;
+      if (to < 60 && spoken.current !== `${id}n`) {
+        spoken.current = `${id}n`;
+        say(step.msg);
+      } else if (to < 420 && to > 150 && spoken.current !== `${id}f` && spoken.current !== `${id}n`) {
+        spoken.current = `${id}f`;
+        say(`In ${miles(to).replace('mi', 'miles').replace('ft', 'feet')}, ${step.msg}`);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pos, driving, r]);
+
+  // Every few minutes: is there a faster way now, or bad weather ahead?
+  const check = useCallback(async () => {
+    const cur = routesRef.current[activeRef.current];
+    const p = posRef.current;
+    const plan = planRef.current;
+    if (!cur || !p || !plan) return;
+    const rest = plan.stops.slice(1);
+    const pts = [{ lat: p.lat, lon: p.lon }, ...rest.map((s) => ({ lat: s.lat, lon: s.lon }))];
+    setChecking(true);
+    try {
+      const fresh = await getRoutes(pts, { when: { mode: 'now' }, alternatives: pts.length === 2, avoid });
+      const prog = progRef.current;
+      const remainingPts = { points: cur.points.slice(prog) };
+      const curSec = cur.times[cur.points.length - 1] - cur.times[prog];
+      const match = fresh.find((f) => overlap(f, remainingPts) > 0.85);
+      const curLive = match ? match.seconds : curSec;
+      const fastest = fresh[0];
+      const isNew = fastest && fastest !== match && overlap(fastest, remainingPts) < 0.85;
+      const saves = curLive - (fastest ? fastest.seconds : curLive);
+
+      // Weather on what's left of your route, and on the other options.
+      const ws = await Promise.all(fresh.map((f) => weatherAlong(f, Date.now()).catch(() => ({ spots: [] }))));
+      const mi = match ? fresh.indexOf(match) : -1;
+      const myW = mi >= 0 ? worst(ws[mi].spots) : null;
+
+      // What's ahead, in one line.
+      if (match && match.delay >= 120) {
+        const big = [...match.traffic].sort((a, b) => b.delay - a.delay)[0];
+        setAhead({ tone: match.delay > 600 ? 'bad' : 'warn', text: `${dur(match.delay)} of traffic ahead${big ? ` ${placeOf(match, big.from)}` : ''}` });
+      } else if (myW && myW.sev >= 2) setAhead({ tone: myW.sev === 3 ? 'bad' : 'warn', text: `${myW.desc} expected around ${clock(myW.at)}` });
+      else setAhead({ tone: 'good', text: 'Clear ahead. You’re on the best route.' });
+
+      let s = null;
+      if (isNew && saves >= Math.max(180, curLive * 0.05) && saves >= dismissed.current + 180) {
+        s = {
+          kind: 'traffic',
+          title: `Faster route · saves ${dur(saves)}`,
+          detail: match && match.delay >= 120 ? `Traffic has built up ahead (${dur(match.delay)} of delays). This way arrives ${clock(Date.now() + fastest.seconds * 1000)}.` : `Conditions changed. This way arrives ${clock(Date.now() + fastest.seconds * 1000)}.`,
+          route: fastest,
+          saves,
+        };
+      } else if (myW && myW.sev === 3 && pts.length === 2) {
+        const alt = fresh.map((f, i) => ({ f, w: worst(ws[i].spots) })).filter((x) => x.f !== match && (!x.w || x.w.sev < 3)).sort((a, b) => a.f.seconds - b.f.seconds)[0];
+        if (alt && alt.f.seconds - curLive <= 25 * 60 && dismissed.current < 1e9) {
+          const extra = alt.f.seconds - curLive;
+          s = { kind: 'weather', title: `${myW.desc} ahead`, detail: `Expected around ${clock(myW.at)}. Another route avoids it${extra > 60 ? ` for +${dur(extra)}` : ' and is no slower'}.`, route: alt.f, saves: -extra, weather: true };
+        }
+      }
+      if (s) {
+        setSuggestion(s);
+        say(s.title.replace('·', ','));
+      }
+      setLastCheck(Date.now());
+    } catch {
+      /* try again next time */
+    } finally {
+      setChecking(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.avoidTolls, settings.avoidHighways, settings.avoidFerries, voice]);
+
+  useEffect(() => {
+    if (!driving) return;
+    const first = setTimeout(check, 45000);
+    const t = setInterval(check, Math.max(2, settings.checkEvery || 4) * 60000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, [driving, check, settings.checkEvery]);
+
+  const acceptSuggestion = () => {
+    const s = suggestion;
+    setSuggestion(null);
+    if (!s) return;
+    progRef.current = 0;
+    setProgress(0);
+    setRoutes([s.route]);
+    setActive(0);
+    toast(s.kind === 'weather' ? 'Switched to avoid the weather' : `Switched, saving ${dur(s.saves)}`);
+  };
+
+  /* ---------- Picking results ---------- */
+  const pick = async (p) => {
+    const f = searchFor;
+    setSearchFor(null);
+    if (f && f.fav) {
+      try {
+        await savePlace(p, f.fav);
+        toast(f.fav === 'fav' ? `Saved ${p.name}` : `${f.fav === 'home' ? 'Home' : 'Work'} set`);
+      } catch (e) {
+        toast(e.message);
+      }
+      setPanel('home');
+      setDetent('half');
+      return;
+    }
+    addRecent(p);
+    if (f && f.slot != null) {
+      setPlan((cur) => ({ ...cur, stops: cur.stops.map((s, i) => (i === f.slot ? { ...p, key: kk() } : s)) }));
+      setPanel('plan');
+      setDetent('half');
+      return;
+    }
+    if (f && f.add) {
+      insertBeforeEnd(p);
+      setPanel('plan');
+      setDetent('half');
+      return;
+    }
+    showPlace(p);
+  };
+
+  const savedPlace = place && places.find((x) => near(x, place));
+  const toggleSave = async () => {
+    try {
+      if (savedPlace) {
+        await deletePlace(savedPlace.id);
+        toast('Removed from favorites');
+      } else {
+        await savePlace(place, 'fav');
+        toast(`Saved ${place.name}`);
+      }
+    } catch (e) {
+      toast(e.message);
+    }
+  };
+
+  const openTrip = (t) => {
+    const at = t.depart_at ? Date.parse(t.depart_at) : 0;
+    setPlan({ stops: t.stops.map((s) => (s.me ? ME() : { ...s, key: kk() })), when: at > Date.now() ? { mode: 'depart', time: at } : { mode: 'now', time: Date.now() }, tripId: t.id, name: t.name });
+    setRoutes([]);
+    setPanel('plan');
+    setDetent('half');
+  };
+
+  /* ---------- Map markers ---------- */
+  const markers = useMemo(() => {
+    const out = [];
+    if (panel === 'search') results.forEach((p, i) => out.push({ id: `r${i}${p.id}`, kind: 'pin', lat: p.lat, lon: p.lon, glyph: '•', label: p.name, onClick: () => pick(p) }));
+    if (panel === 'place' && place) out.push({ id: 'place', kind: 'dest', lat: place.lat, lon: place.lon, glyph: '●' });
+    if (plan && ['plan', 'stops', 'drive'].includes(panel)) {
+      plan.stops.forEach((s, i) => {
+        if (s.me) return;
+        const end = i === plan.stops.length - 1;
+        out.push({ id: `stop${s.key}`, kind: end ? 'dest' : 'stop', lat: s.lat, lon: s.lon, glyph: end ? '●' : String(i), label: driving ? '' : s.name });
+      });
+      const w = weather[active];
+      if (w && w.spots && panel !== 'stops')
+        w.spots.forEach((s, i) => s.sev >= 1 && out.push({ id: `wx${i}`, kind: 'weather', lat: s.lat, lon: s.lon, sev: s.sev, icon: s.code >= 71 && s.code <= 86 ? '❄︎' : s.code >= 95 ? 'ϟ' : '☂︎', label: `${clock(s.at)} · ${s.temp}°` }));
+    }
+    if (panel === 'stops') {
+      const glyph = KINDS.find((k) => k.id === stopsQ.kind).glyph;
+      pois.forEach((p, i) => out.push({ id: `poi${p.id || i}`, kind: 'poi', lat: p.lat, lon: p.lon, glyph, active: picked && picked.id === p.id, label: i < 3 ? p.brand || p.name : '', onClick: () => setPicked(p) }));
+    }
+    if (panel === 'home') places.forEach((p) => out.push({ id: `fav${p.id}`, kind: 'fav', lat: p.lat, lon: p.lon, glyph: p.kind === 'home' ? '⌂' : p.kind === 'work' ? '▪' : '♥', onClick: () => showPlace(p) }));
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel, results, place, plan, weather, active, pois, picked, stopsQ.kind, places, driving]);
+
+  useEffect(() => {
+    if (panel === 'stops' && pois.length && mapRef.current) mapRef.current.fit(pois.map((p) => [p.lon, p.lat]), pad());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pois]);
+  useEffect(() => {
+    if (picked && mapRef.current) mapRef.current.flyTo(picked, 15, pad());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked]);
+
+  const showRoutes = plan && ['plan', 'stops', 'drive'].includes(panel) ? routes : [];
+  const idx = driving ? progress : 0;
+  const nextStep = driving && r ? r.steps.find((s) => s.offset > r.cum[idx] + 8) : null;
+  const remaining = r ? r.times[r.points.length - 1] - r.times[idx] : 0;
+  const remainingM = r ? r.meters - r.cum[idx] : 0;
+
+  /* ---------- Render ---------- */
+  let content;
+  if (panel === 'search')
+    content = (
+      <SearchPanel
+        title={searchFor ? (searchFor.fav ? (searchFor.fav === 'fav' ? 'Add a favorite' : `Set ${searchFor.fav === 'home' ? 'Home' : 'Work'}`) : searchFor.add ? 'Add a stop' : 'Change stop') : ''}
+        query={query}
+        setQuery={setQuery}
+        results={results}
+        loading={searching}
+        error={searchErr}
+        pos={pos}
+        onPick={pick}
+        onCancel={() => {
+          setPanel(searchFor && !searchFor.fav ? 'plan' : 'home');
+          setSearchFor(null);
+          setDetent('half');
+        }}
+        extra={
+          searchFor && searchFor.slot != null && !plan.stops.some((s) => s.me) ? (
+            <div className="list">
+              <button
+                className="row"
+                onClick={() => {
+                  setPlan((cur) => ({ ...cur, stops: cur.stops.map((s, i) => (i === searchFor.slot ? ME() : s)) }));
+                  setSearchFor(null);
+                  setPanel('plan');
+                  setDetent('half');
+                }}
+              >
+                <span className="ri acc"><Icon name="locate" size={18} /></span>
+                <span className="rt"><b>My Location</b></span>
+              </button>
+            </div>
+          ) : null
+        }
+      />
+    );
+  else if (panel === 'place' && place)
+    content = (
+      <PlacePanel
+        place={place}
+        pos={pos}
+        saved={!!savedPlace}
+        canAddStop={!!plan && plan.stops.length >= 2}
+        onDirections={() => startDirections(place)}
+        onAddStop={() => {
+          insertBeforeEnd(place);
+          setPanel('plan');
+          setDetent('half');
+        }}
+        onSave={toggleSave}
+        onClose={() => {
+          setPanel(plan ? 'plan' : 'home');
+          setDetent('half');
+        }}
+      />
+    );
+  else if (panel === 'plan' && plan)
+    content = (
+      <PlanPanel
+        plan={plan}
+        setPlan={setPlan}
+        routes={routes}
+        active={active}
+        setActive={setActive}
+        routing={routing}
+        routeErr={routeErr}
+        weather={weather}
+        rec={rec}
+        best={best}
+        onBestTime={bestTime}
+        onPickTime={(t) => setPlan((p) => ({ ...p, when: t <= Date.now() + 90000 ? { mode: 'now', time: Date.now() } : { mode: 'depart', time: t } }))}
+        onEditStop={(i) => openSearch({ slot: i })}
+        onAddStop={() => openSearch({ add: true })}
+        onGo={startDrive}
+        onStops={() => {
+          setPanel('stops');
+          setDetent('half');
+        }}
+        onSave={() => (user ? setSaveOpen(true) : (toast('Sign in to save trips'), setSettingsOpen(true)))}
+        onClose={() => {
+          setPlan(null);
+          setRoutes([]);
+          setPanel('home');
+          setDetent('half');
+        }}
+      />
+    );
+  else if (panel === 'stops' && r)
+    content = (
+      <StopsPanel
+        q={stopsQ}
+        setQ={setStopsQ}
+        rangeMiles={settings.rangeMiles}
+        results={pois}
+        loading={poiLoading}
+        error={poiErr}
+        info={poiInfo}
+        picked={picked}
+        routeSeconds={remaining}
+        onPick={setPicked}
+        onAdd={addPoi}
+        onClose={() => {
+          setPois([]);
+          setPanel(driving ? 'drive' : 'plan');
+          setDetent(driving ? 'peek' : 'half');
+        }}
+      />
+    );
+  else if (panel === 'drive' && r)
+    content = (
+      <DrivePanel
+        remaining={remaining}
+        meters={remainingM}
+        dest={plan.stops[plan.stops.length - 1]}
+        ahead={ahead}
+        checking={checking}
+        lastCheck={lastCheck}
+        voice={voice}
+        onVoice={() => setVoice((v) => !v)}
+        onEnd={endDrive}
+        onQuick={(kind) => {
+          setStopsQ((q) => ({ ...q, kind, mode: kind === 'gas' && (q.milesLeft || q.pct) ? 'fuel' : 'time', minutes: q.minutes || 30 }));
+          setPanel('stops');
+          setDetent('half');
+        }}
+        onStops={() => {
+          setPanel('stops');
+          setDetent('half');
+        }}
+        onApple={() => {
+          const d = plan.stops[1];
+          window.open(`https://maps.apple.com/?daddr=${d.lat},${d.lon}&dirflg=d`, '_blank');
+        }}
+      />
+    );
+  else
+    content = (
+      <HomePanel
+        pos={pos}
+        places={places}
+        trips={trips}
+        recents={recents}
+        signedIn={!!user}
+        onSearch={() => openSearch(null)}
+        onPick={showPlace}
+        onFav={(kind) => (user ? openSearch({ fav: kind }) : (toast('Sign in to save places'), setSettingsOpen(true)))}
+        onTrip={openTrip}
+        onSettings={() => setSettingsOpen(true)}
+        onClearRecents={clearRecents}
+      />
+    );
+
+  return (
+    <>
+      <MapView
+        ref={mapRef}
+        dark={dark}
+        accent={theme.accent}
+        routes={showRoutes}
+        active={active}
+        progress={driving ? progress : 0}
+        onPickRoute={(i) => !driving && setActive(i)}
+        markers={markers}
+        user={pos}
+        onDragStart={() => driving && setFollow(false)}
+        onLongPress={(p) => {
+          if (driving) return;
+          showPlace({ name: 'Dropped Pin', address: `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`, lat: p.lat, lon: p.lon });
+        }}
+      />
+
+      {!driving && (
+        <div className="brand-chip glass" aria-hidden="true">
+          maps<b>+</b>
+        </div>
+      )}
+      {driving && <ManeuverBanner step={nextStep} metersTo={nextStep ? nextStep.offset - r.cum[idx] : 0} />}
+
+      <div className={`fab-stack${driving ? ' drive-fabs' : ''}`}>
+        <div className="fab-group glass">
+          {!driving && (
+            <button onClick={() => setSettingsOpen(true)} aria-label="Settings">
+              <Icon name="settings" />
+            </button>
+          )}
+          <button
+            className={driving && follow ? 'on' : ''}
+            aria-label="Show my location"
+            onClick={() => {
+              if (driving) setFollow(true);
+              else if (posRef.current) mapRef.current.flyTo(posRef.current, 15, pad());
+              else toast('Turn on Location for maps+ in Settings → Privacy → Location Services.');
+            }}
+          >
+            <Icon name={driving && follow ? 'locateOn' : 'locate'} />
+          </button>
+          {driving && (
+            <button
+              aria-label="Route overview"
+              onClick={() => {
+                setFollow(false);
+                mapRef.current.flat();
+                setTimeout(() => mapRef.current.fit(r.points.slice(idx).filter((_, i) => i % 10 === 0), pad()), 650);
+              }}
+            >
+              <Icon name="route" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {driving && <Suggestion s={suggestion} onAccept={acceptSuggestion} onDismiss={() => ((dismissed.current = suggestion ? Math.max(0, suggestion.saves) : 0), setSuggestion(null))} />}
+
+      <CardSheet detent={detent} onDetent={setDetent} onHeight={setSheetH} peek={driving ? 196 : panel === 'home' ? 150 : 170}>
+        {content}
+      </CardSheet>
+
+      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
+      {saveOpen && plan && (
+        <SaveTripSheet
+          initial={plan.name || `To ${plan.stops[plan.stops.length - 1].name}`}
+          existing={!!plan.tripId}
+          onDelete={async () => {
+            try {
+              await deleteTrip(plan.tripId);
+              setPlan((p) => ({ ...p, tripId: null, name: '' }));
+              toast('Trip deleted');
+              return true;
+            } catch (e) {
+              toast(e.message);
+              return false;
+            }
+          }}
+          onSave={async (name) => {
+            try {
+              const t = await saveTrip({ id: plan.tripId, name, stops: plan.stops, depart_at: plan.when.mode === 'depart' ? new Date(plan.when.time).toISOString() : null });
+              setPlan((p) => ({ ...p, tripId: t.id, name: t.name }));
+              toast(`Saved ${t.name}`);
+              return true;
+            } catch (e) {
+              toast(e.message);
+              return false;
+            }
+          }}
+          onClose={() => setSaveOpen(false)}
+        />
+      )}
+      <Toast />
+    </>
+  );
+}

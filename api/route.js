@@ -1,0 +1,94 @@
+// Routes with predicted traffic.
+//
+// TomTom plans a route for a departure (or arrival) time using its historic traffic database,
+// so each stretch of road is timed for when you'll actually reach it, not for what it looks
+// like right now. With departAt "now" it blends in live traffic and incidents instead.
+//
+// POST { points: [{lat, lon}, ...], departAt?: ISO | 'now', arriveAt?: ISO, alternatives?: bool,
+//        summaryOnly?: bool, avoid?: ['tollRoads', 'motorways', 'ferries', 'unpavedRoads'] }
+import { tt, send, fail, readBody, okPoint } from './_tt.js';
+
+const AVOID = new Set(['tollRoads', 'motorways', 'ferries', 'unpavedRoads', 'carpools']);
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+  try {
+    const b = await readBody(req);
+    const points = Array.isArray(b.points) ? b.points.filter(okPoint).slice(0, 50) : [];
+    if (points.length < 2) return send(res, 400, { error: 'Need a start and a destination.' });
+
+    const locs = points.map((p) => `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`).join(':');
+    const params = {
+      traffic: 'true',
+      travelMode: 'car',
+      routeType: 'fastest',
+      computeTravelTimeFor: 'all',
+      sectionType: 'traffic',
+      instructionsType: b.summaryOnly ? undefined : 'text',
+      routeRepresentation: b.summaryOnly ? 'summaryOnly' : 'polyline',
+      language: 'en-US',
+    };
+    // TomTom only offers alternatives on a plain A → B route.
+    if (b.alternatives && points.length === 2) params.maxAlternatives = 2;
+    const future = (iso) => {
+      const t = Date.parse(iso);
+      return isFinite(t) && t > Date.now() + 60000 ? new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z') : null;
+    };
+    if (b.arriveAt && future(b.arriveAt)) params.arriveAt = future(b.arriveAt);
+    else params.departAt = (b.departAt && future(b.departAt)) || 'now';
+
+    const url = `/routing/1/calculateRoute/${locs}/json`;
+    const qs = new URLSearchParams();
+    for (const a of Array.isArray(b.avoid) ? b.avoid : []) if (AVOID.has(a)) qs.append('avoid', a);
+    // avoid can repeat, so it rides in the path's query string.
+    const data = await tt(url + (qs.toString() ? `?${qs}` : ''), params);
+
+    const routes = (data.routes || []).map((r) => {
+      const s = r.summary || {};
+      const pts = [];
+      const legs = [];
+      for (const leg of r.legs || []) {
+        for (const p of leg.points || []) pts.push([+p.longitude.toFixed(6), +p.latitude.toFixed(6)]);
+        legs.push({ meters: leg.summary.lengthInMeters, seconds: leg.summary.travelTimeInSeconds, end: pts.length - 1 });
+      }
+      const traffic = (r.sections || [])
+        .filter((x) => x.sectionType === 'TRAFFIC')
+        .map((x) => ({
+          from: x.startPointIndex,
+          to: x.endPointIndex,
+          mag: x.magnitudeOfDelay || 0, // 0 unknown, 1 minor, 2 moderate, 3 major, 4 closed
+          cat: x.simpleCategory || '', // JAM, ROAD_WORK, ROAD_CLOSURE, OTHER
+          delay: x.delayInSeconds || 0,
+          speed: x.effectiveSpeedInKmh || null,
+          text: (x.tec && x.tec.causes && x.tec.causes[0] && x.tec.causes[0].mainCauseCode) || null,
+        }));
+      const steps = ((r.guidance && r.guidance.instructions) || []).map((i) => ({
+        offset: i.routeOffsetInMeters,
+        time: i.travelTimeInSeconds,
+        index: i.pointIndex,
+        msg: i.message || '',
+        maneuver: i.maneuver || '',
+        street: i.street || i.roadNumbers?.join(' / ') || '',
+        lat: i.point && i.point.latitude,
+        lon: i.point && i.point.longitude,
+      }));
+      return {
+        meters: s.lengthInMeters,
+        seconds: s.travelTimeInSeconds,
+        delay: s.trafficDelayInSeconds || 0,
+        noTraffic: s.noTrafficTravelTimeInSeconds || null,
+        historic: s.historicTrafficTravelTimeInSeconds || null,
+        live: s.liveTrafficIncidentsTravelTimeInSeconds || null,
+        departure: s.departureTime,
+        arrival: s.arrivalTime,
+        points: pts,
+        legs,
+        traffic,
+        steps,
+      };
+    });
+    send(res, 200, { routes, predicted: params.departAt !== 'now' });
+  } catch (e) {
+    fail(res, e);
+  }
+}
