@@ -1,4 +1,4 @@
-import { Icon } from '../components/ui.jsx';
+import { Icon, Logo } from '../components/ui.jsx';
 import { dayClock, miles } from '../lib/format.js';
 import { dist } from '../lib/geo.js';
 
@@ -160,7 +160,7 @@ export function SearchPanel({ title, query, setQuery, results, loading, error, p
         <div className="list">
           {results.map((r, i) => (
             <button className="row stagger" style={{ '--i': Math.min(i, 8) }} key={r.id || `${r.lat},${r.lon}`} onClick={() => onPick(r)}>
-              <span className="ri"><Icon name={r.category ? 'pin' : 'map'} size={18} /></span>
+              <span className="ri logo-ri"><Logo of={r} icon={r.category ? 'pin' : 'map'} size={18} /></span>
               <span className="rt">
                 <b>{r.name}</b>
                 <small>{[r.category, r.address].filter(Boolean).join(' · ')}</small>

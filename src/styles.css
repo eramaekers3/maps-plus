@@ -582,3 +582,18 @@ input[type='range'] { flex: 1; accent-color: var(--acc); height: 28px; }
 .brand:active { transform: scale(0.95); }
 .chip .icon { vertical-align: -2px; }
 .chip.on .icon { color: inherit; }
+
+/* Chain logos */
+.logo-tile { display: inline-grid; place-items: center; border-radius: 10px; background: #fff; flex: none; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
+.logo-tile img { display: block; object-fit: contain; }
+.row .ri.logo-ri { overflow: hidden; }
+.row .ri.logo-ri .logo-tile { width: 100% !important; height: 100% !important; border-radius: 50%; }
+.brand .logo-tile { border-radius: 7px; }
+.fav-chip { display: inline-flex; align-items: center; gap: 6px; padding-left: 6px; }
+.fav-chip .logo-tile { border-radius: 6px; }
+.pin-head > span { position: relative; display: grid; place-items: center; }
+.pin.has-logo .pin-head { background: #fff; }
+.pin-logo { position: absolute; width: 20px; height: 20px; border-radius: 5px; background: #fff; object-fit: contain; }
+.mk-poi.on .pin.has-logo .pin-head { background: #fff; box-shadow: 0 0 0 3px var(--acc), 2px 3px 0 rgba(0, 0, 0, 0.25); }
+.pin.has-logo .pin-head { color: #ff9500; }
+.row .ri.logo-ri { width: 36px; height: 36px; padding: 0; align-self: center; }

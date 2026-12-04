@@ -12,6 +12,7 @@ import { useApplyTheme, useThemePrefs } from './lib/theme.js';
 import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip, setSettings } from './store.js';
 import { getRoutes, search, along, gasPrices } from './lib/api.js';
 import { rankStops } from './lib/stops.js';
+import { logoFor } from './lib/brands.js';
 import { weatherAlong, worst, icon as wxIcon } from './lib/weather.js';
 import { describe, placeOf } from './lib/recommend.js';
 import { dist, project, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
@@ -722,7 +723,7 @@ export default function App() {
     }
     if (panel === 'stops') {
       const icon = KINDS.find((k) => k.id === stopsQ.kind).icon;
-      pois.forEach((p, i) => out.push({ id: `poi${p.id || i}`, kind: 'poi', lat: p.lat, lon: p.lon, icon, active: picked && picked.id === p.id, label: p.price != null ? `$${p.price.toFixed(2)}` : i < 3 ? p.brand || p.name : '', onClick: () => setPicked(p) }));
+      pois.forEach((p, i) => out.push({ id: `poi${p.id || i}`, kind: 'poi', lat: p.lat, lon: p.lon, icon, logo: logoFor(p, 64), active: picked && picked.id === p.id, label: p.price != null ? `$${p.price.toFixed(2)}` : i < 3 ? p.brand || p.name : '', onClick: () => setPicked(p) }));
     }
     if (panel === 'home') places.forEach((p) => out.push({ id: `fav${p.id}`, kind: 'fav', lat: p.lat, lon: p.lon, icon: p.kind === 'home' ? 'home' : p.kind === 'work' ? 'work' : 'heartOn', onClick: () => showPlace(p) }));
     return out;

@@ -1,4 +1,4 @@
-import { Icon, Seg, Loading } from '../components/ui.jsx';
+import { Icon, Seg, Loading, Logo } from '../components/ui.jsx';
 import { clock, dur } from '../lib/format.js';
 
 export const KINDS = [
@@ -109,8 +109,8 @@ export default function StopsPanel({ q, setQ, rangeMiles, results, loading, erro
         <span className="fb-title"><Icon name="heartOn" size={15} /> Favorite {label}</span>
         <div className="chips">
           {favs.map((f) => (
-            <button key={f} className="chip on" onClick={onEditFavs}>
-              <Icon name="heartOn" size={13} /> {f}
+            <button key={f} className="chip on fav-chip" onClick={onEditFavs}>
+              <Logo of={f} icon="heartOn" size={14} tile={20} /> {f}
             </button>
           ))}
           <button className="chip" onClick={onEditFavs}>
@@ -128,8 +128,8 @@ export default function StopsPanel({ q, setQ, rangeMiles, results, loading, erro
         <div className="list">
           {results.map((p, i) => (
             <div key={p.id || i} className={`row${picked && picked.id === p.id ? ' picked' : ''}`}>
-              <button className="ri" onClick={() => onPick(p)} style={{ border: 0 }}>
-                <Icon name={KINDS.find((k) => k.id === q.kind).icon} size={18} />
+              <button className="ri logo-ri" onClick={() => onPick(p)} style={{ border: 0 }}>
+                <Logo of={p} icon={KINDS.find((k) => k.id === q.kind).icon} size={18} />
               </button>
               <button className="rt" style={{ border: 0, background: 'none', textAlign: 'left', padding: 0, color: 'inherit' }} onClick={() => onPick(p)}>
                 <b>{p.brand && !p.name.includes(p.brand) ? `${p.brand} · ${p.name}` : p.name}</b>

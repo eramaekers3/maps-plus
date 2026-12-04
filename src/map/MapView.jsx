@@ -402,5 +402,7 @@ function markerHTML(d) {
   if (d.kind === 'weather') return `<span class="wx sev${d.sev}">${iconSVG(d.icon, 15)}<b>${esc(d.label)}</b></span>`;
   if (d.kind === 'stopnum') return `<span class="stopnum">${esc(d.label)}</span>`;
   const inner = d.glyph ? esc(d.glyph) : iconSVG(d.icon || 'dot', d.icon && d.icon !== 'dot' ? 16 : 14, 2.2);
-  return `<span class="pin"><span class="pin-head"><span>${inner}</span></span>${d.label ? `<span class="pin-label">${esc(d.label)}</span>` : ''}</span>`;
+  // A chain's logo sits on top of its icon; if the logo can't load, the icon shows through.
+  const logo = d.logo ? `<img class="pin-logo" src="${esc(d.logo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" onload="if(this.naturalWidth<=16)this.remove()">` : '';
+  return `<span class="pin${d.logo ? ' has-logo' : ''}"><span class="pin-head"><span>${inner}${logo}</span></span>${d.label ? `<span class="pin-label">${esc(d.label)}</span>` : ''}</span>`;
 }

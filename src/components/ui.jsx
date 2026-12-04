@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useToast, dismissToast } from './toast.js';
 import { pinSVG } from '../lib/logo.js';
 import { PATHS, has } from '../lib/icons.js';
+import { logoFor } from '../lib/brands.js';
 
 export function LogoMark({ size = 24 }) {
   return <span className="logo-mark" style={{ width: size, height: size }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: pinSVG(undefined, { size, id: `lm${size}` }) }} />;
@@ -182,5 +183,17 @@ export function Loading({ children }) {
       <span className="spinner" />
       {children}
     </div>
+  );
+}
+
+/** A chain's logo (its site icon) on a white tile; the line icon if there's none or it fails. */
+export function Logo({ of, icon = 'pin', size = 22, tile = 36 }) {
+  const url = of ? logoFor(of, 64) : null;
+  const [bad, setBad] = useState(false);
+  if (!url || bad) return <Icon name={icon} size={size} />;
+  return (
+    <span className="logo-tile" style={{ width: tile, height: tile }}>
+      <img src={url} alt="" width={size} height={size} loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} onLoad={(e) => e.currentTarget.naturalWidth <= 16 && setBad(true)} />
+    </span>
   );
 }

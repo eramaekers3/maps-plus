@@ -5,7 +5,7 @@ import { useStore, setSettings, signIn, signOut } from '../store.js';
 import { toast } from '../components/toast.js';
 import { LOOKS, PALETTES } from '../map/mapStyle.js';
 import { BRANDS } from '../lib/brands.js';
-import { Icon } from '../components/ui.jsx';
+import { Icon, Logo } from '../components/ui.jsx';
 
 export function SettingsSheet({ onClose }) {
   const user = useStore((s) => s.user);
@@ -234,8 +234,9 @@ export function FavPicker({ kind, seen = [], onClose }) {
       <div className="brand-grid">
         {list.map((b) => (
           <button key={b} className={`brand${on(b) ? ' on' : ''}`} onClick={() => toggle(b)}>
-            <Icon name={on(b) ? 'heartOn' : 'heart'} size={15} />
+            <Logo of={b} icon={kind === 'gas' ? 'gas' : kind === 'food' ? 'burger' : 'coffee'} size={16} tile={24} />
             {b}
+            {on(b) && <Icon name="heartOn" size={14} />}
           </button>
         ))}
       </div>
