@@ -935,16 +935,12 @@ export default function App() {
 
       <div className={`fab-stack${driving ? ' drive-fabs' : ''}`}>
         <div className="fab-group glass">
-          {!driving && (
-            <button onClick={() => setSettingsOpen(true)} aria-label="Settings">
-              <Icon name="settings" />
-            </button>
-          )}
-          {!driving && (
-            <button onClick={() => setLookOpen(true)} aria-label="Map style">
-              <Icon name="map" />
-            </button>
-          )}
+          <button onClick={() => setSettingsOpen(true)} aria-label="Settings">
+            <Icon name="settings" />
+          </button>
+          <button onClick={() => setLookOpen(true)} aria-label="Map style">
+            <Icon name="map" />
+          </button>
           <button
             className={driving ? (follow ? 'on' : 'recenter') : ''}
             aria-label={driving && !follow ? 'Back to my location' : 'Show my location'}

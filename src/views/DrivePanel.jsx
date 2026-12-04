@@ -5,8 +5,15 @@ import { KINDS } from './StopsPanel.jsx';
 
 // The turn card: slim, in the app's own colors. Pull it down to see every turn left on the
 // trip; push it back up (or tap) to fold it away.
+// The turn card. On long stretches it's a small one-line pill; it grows on its own as a turn
+// gets close (about a mile out). Swipe up to fold it back to the pill, tap the pill to see the
+// whole card, pull down for every turn left on the trip.
+const SOON = 1600; // meters: grow the card from here
+const MUST = 400; // meters: always show the full card this close to a turn
+
 export function TurnCard({ upcoming }) {
   const [open, setOpen] = useState(false);
+  const [override, setOverride] = useState(null); // { offset, mini } your choice for this turn
   const [pull, setPullState] = useState(null); // px while dragging
   const pullRef = useRef(null);
   const setPull = (v) => {
@@ -19,19 +26,23 @@ export function TurnCard({ upcoming }) {
   if (!upcoming.length) return null;
   const next = upcoming[0];
   const then = upcoming[1];
+  const mine = override && override.offset === next.offset ? override : null;
+  const mini = !open && pull == null && next.metersTo > MUST && (mine ? mine.mini : next.metersTo > SOON);
   // Open only as tall as the turns need (up to most of the screen).
   const fit = () => (maxRef.current = Math.min(window.innerHeight * 0.62, (listRef.current ? listRef.current.scrollHeight : 300) + 4));
   const MAX = open && pull == null ? fit() : maxRef.current;
 
   const start = (y) => {
     fit();
-    drag.current = { y, base: open ? maxRef.current : 0, moved: false };
+    drag.current = { y, base: open ? maxRef.current : 0, moved: false, dy: 0 };
   };
   const move = (y) => {
     const d = drag.current;
     if (!d) return;
     const dy = y - d.y;
+    d.dy = dy;
     if (Math.abs(dy) > 6) d.moved = true;
+    if (!open && dy < 0) return; // swiping up on the closed card: handled on release
     // Folding up from an open list only once it's scrolled to the top.
     if (open && listRef.current && listRef.current.scrollTop > 0 && dy < 0) return;
     setPull(Math.max(0, Math.min(maxRef.current, d.base + dy)));
@@ -41,7 +52,11 @@ export function TurnCard({ upcoming }) {
     drag.current = null;
     if (!d) return;
     const p = pullRef.current;
-    if (!d.moved) setOpen((o) => !o);
+    if (!d.moved) {
+      // Tap: pill ↔ full card (or close the list).
+      if (open) setOpen(false);
+      else setOverride({ offset: next.offset, mini: !mini });
+    } else if (!open && d.dy < -24) setOverride({ offset: next.offset, mini: true }); // swipe up: fold
     else if (p != null) setOpen(p > maxRef.current * (open ? 0.75 : 0.25));
     setPull(null);
   };
@@ -49,7 +64,7 @@ export function TurnCard({ upcoming }) {
 
   return (
     <div
-      className={`turn-card glass${pull != null ? ' dragging' : ''}${open ? ' open' : ''}`}
+      className={`turn-card glass${mini ? ' mini' : ''}${pull != null ? ' dragging' : ''}${open ? ' open' : ''}`}
       onTouchStart={(e) => start(e.touches[0].clientY)}
       onTouchMove={(e) => move(e.touches[0].clientY)}
       onTouchEnd={end}
@@ -58,13 +73,13 @@ export function TurnCard({ upcoming }) {
       onMouseUp={end}
     >
       <div className="tc-now" key={next.offset}>
-        <span className="tc-icon"><Icon name={maneuverIcon(next.maneuver)} size={30} /></span>
+        <span className="tc-icon"><Icon name={maneuverIcon(next.maneuver)} size={mini ? 20 : 30} /></span>
         <div className="grow">
           <div className="tc-dist">{miles(Math.max(0, next.metersTo))}</div>
-          <div className="tc-msg">{next.msg}</div>
+          <div className="tc-msg">{mini ? next.street || next.msg : next.msg}</div>
         </div>
       </div>
-      {then && h < 8 && (
+      {then && !mini && h < 8 && (
         <div className="tc-then">
           Then <Icon name={maneuverIcon(then.maneuver)} size={15} /> <span>{then.street || then.msg}</span>
         </div>
@@ -82,7 +97,7 @@ export function TurnCard({ upcoming }) {
           </div>
         ))}
       </div>
-      <span className="tc-grab" />
+      {!mini && <span className="tc-grab" />}
     </div>
   );
 }
