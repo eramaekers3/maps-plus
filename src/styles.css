@@ -521,3 +521,13 @@ input[type='range'] { flex: 1; accent-color: var(--acc); height: 28px; }
 .tc-row small { color: var(--muted); font-size: 12.5px; font-weight: 600; }
 .tc-grab { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 0; }
 .drive-fabs { top: calc(env(safe-area-inset-top, 0px) + 128px); }
+
+/* Back-to-you button while you look around during a drive. */
+.fab-group button.recenter { background: var(--acc); color: var(--acc-ink); animation: pop 0.35s var(--spring) both; }
+/* Map style picker */
+.look-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.look { display: flex; flex-direction: column; gap: 6px; border: 0; background: none; padding: 0; color: var(--ink); font-weight: 800; font-size: 14px; }
+.look-prev { width: 100%; height: auto; border-radius: 16px; border: 2px solid var(--line); display: block; transition: border-color 0.2s, transform 0.15s var(--ease-out); }
+.look.on .look-prev { border-color: var(--acc); box-shadow: 3px 4px 0 var(--shade); }
+.look:active .look-prev { transform: scale(0.97); }
+.look.on span { color: var(--acc-text); }

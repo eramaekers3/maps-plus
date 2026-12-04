@@ -3,6 +3,7 @@ import { Sheet, Field, Seg, Toggle } from '../components/ui.jsx';
 import { ACCENTS, MODES, setTheme, useThemePrefs } from '../lib/theme.js';
 import { useStore, setSettings, signIn, signOut } from '../store.js';
 import { toast } from '../components/toast.js';
+import { LOOKS, PALETTES } from '../map/mapStyle.js';
 
 export function SettingsSheet({ onClose }) {
   const user = useStore((s) => s.user);
@@ -55,6 +56,9 @@ export function SettingsSheet({ onClose }) {
           <button key={a.id} className={`swatch${theme.accent === a.hex ? ' on' : ''}`} style={{ background: a.hex }} aria-label={a.name} onClick={() => setTheme({ accent: a.hex })} />
         ))}
       </div>
+
+      <div className="field-label" style={{ marginTop: 4 }}>Map style</div>
+      <LookPicker value={settings.mapLook || 'warm'} onChange={(v) => setSettings({ mapLook: v })} dark={document.documentElement.dataset.theme === 'dark'} accent={theme.accent} />
 
       <div className="sub-head">Car</div>
       <Field label="Range on a full tank (miles)" hint="Used for “% of tank” when finding gas.">
@@ -138,6 +142,50 @@ export function SaveTripSheet({ initial, existing, onSave, onDelete, onClose }) 
       <Field label="Name">
         <input className="input" value={name} placeholder={initial} onChange={(e) => setName(e.target.value)} autoFocus />
       </Field>
+    </Sheet>
+  );
+}
+
+/** A tiny map drawn in a look's colors, so you can compare them side by side. */
+function LookPreview({ look, dark, accent }) {
+  const p = (PALETTES[look] && PALETTES[look][dark ? 'dark' : 'light']) || (dark ? { land: '#1c1d20', park: '#1f2a22', water: '#18222f', minor: '#33363c', major: '#3b3f46', motorway: '#6e5a33', casing: '#141518', motorwayCasing: '#2a2418', building: '#2a2c31' } : { land: '#f2efe9', park: '#cfe6b5', water: '#9fc8f0', minor: '#ffffff', major: '#ffffff', motorway: '#f5b45f', casing: '#d8d2c8', motorwayCasing: '#d9963a', building: '#dcd6cc' });
+  return (
+    <svg viewBox="0 0 120 84" className="look-prev" aria-hidden="true">
+      <rect width="120" height="84" fill={p.land} />
+      <path d="M0 58 Q30 48 52 62 T120 56 V84 H0Z" fill={p.water} />
+      <path d="M70 6 h34 v22 h-34z" fill={p.park} rx="4" />
+      <rect x="12" y="10" width="16" height="12" fill={p.building} />
+      <rect x="34" y="12" width="12" height="10" fill={p.building} />
+      <path d="M0 34 H120" stroke={p.casing} strokeWidth="6" />
+      <path d="M0 34 H120" stroke={p.minor} strokeWidth="4" />
+      <path d="M58 0 V84" stroke={p.casing} strokeWidth="6" />
+      <path d="M58 0 V84" stroke={p.major || p.minor} strokeWidth="4" />
+      <path d="M-4 80 L124 4" stroke={p.motorwayCasing} strokeWidth="8" />
+      <path d="M-4 80 L124 4" stroke={p.motorway} strokeWidth="5.5" />
+      <path d="M58 84 V34 H120" fill="none" stroke={accent} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function LookPicker({ value, onChange, dark, accent }) {
+  return (
+    <div className="look-grid">
+      {LOOKS.map((l) => (
+        <button key={l.id} className={`look${value === l.id ? ' on' : ''}`} onClick={() => onChange(l.id)}>
+          <LookPreview look={l.id} dark={dark} accent={accent} />
+          <span>{l.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function LookSheet({ onClose, dark, accent }) {
+  const settings = useStore((s) => s.settings);
+  return (
+    <Sheet title="Map style" onClose={onClose}>
+      <LookPicker value={settings.mapLook || 'warm'} onChange={(v) => setSettings({ mapLook: v })} dark={dark} accent={accent} />
+      <p className="muted small" style={{ margin: 0 }}>Each style has a light and a dark version that follows your Look setting.</p>
     </Sheet>
   );
 }

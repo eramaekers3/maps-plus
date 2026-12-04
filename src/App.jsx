@@ -7,7 +7,7 @@ import { HomePanel, SearchPanel, PlacePanel } from './views/HomePanel.jsx';
 import PlanPanel from './views/PlanPanel.jsx';
 import StopsPanel, { KINDS } from './views/StopsPanel.jsx';
 import DrivePanel, { TurnCard, Suggestion } from './views/DrivePanel.jsx';
-import { SettingsSheet, SaveTripSheet } from './views/Sheets.jsx';
+import { SettingsSheet, SaveTripSheet, LookSheet } from './views/Sheets.jsx';
 import { useApplyTheme, useThemePrefs } from './lib/theme.js';
 import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip, setSettings } from './store.js';
 import { getRoutes, search, along } from './lib/api.js';
@@ -70,6 +70,7 @@ export default function App() {
   const [sheetH, setSheetH] = useState(300);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [lookOpen, setLookOpen] = useState(false);
   const pad = useCallback(() => ({ bottom: Math.min(sheetH, window.innerHeight * 0.55) + 20, top: driving ? 150 : 90 }), [sheetH, driving]);
 
   /* ---------- Search ---------- */
@@ -906,6 +907,7 @@ export default function App() {
       <MapView
         ref={mapRef}
         dark={dark}
+        look={settings.mapLook || 'warm'}
         accent={theme.accent}
         routes={showRoutes}
         active={active}
@@ -938,9 +940,14 @@ export default function App() {
               <Icon name="settings" />
             </button>
           )}
+          {!driving && (
+            <button onClick={() => setLookOpen(true)} aria-label="Map style">
+              <Icon name="map" />
+            </button>
+          )}
           <button
-            className={driving && follow ? 'on' : ''}
-            aria-label="Show my location"
+            className={driving ? (follow ? 'on' : 'recenter') : ''}
+            aria-label={driving && !follow ? 'Back to my location' : 'Show my location'}
             onClick={() => {
               if (driving) setFollow(true);
               else if (posRef.current) mapRef.current.flyTo(posRef.current, 15, pad());
@@ -973,6 +980,7 @@ export default function App() {
       </CardSheet>
 
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
+      {lookOpen && <LookSheet onClose={() => setLookOpen(false)} dark={dark} accent={theme.accent} />}
       {saveOpen && plan && (
         <SaveTripSheet
           initial={plan.name || `To ${plan.stops[plan.stops.length - 1].name}`}

@@ -15,6 +15,7 @@ const DEFAULT = {
     avoidHighways: false,
     avoidFerries: false,
     checkEvery: 4, // minutes between traffic checks while driving
+    mapLook: 'warm', // map colors: warm | classic | graphite | original
     sound: 'chime', // turn alerts: chime (mixes with music) | voice | off
   },
 };

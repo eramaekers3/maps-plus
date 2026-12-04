@@ -27,7 +27,7 @@ const doneData = (route, upto) =>
     ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route.points.slice(0, upto + 1) } }
     : { type: 'FeatureCollection', features: [] };
 
-const MapView = forwardRef(function MapView({ dark, accent, routes = [], active = 0, onPickRoute, markers = [], user, progress = 0, follow = false, followInset = 200, followZoom = 16, followBearing, snap = null, onLongPress, onTap, onMove, onDragStart, children }, ref) {
+const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, routes = [], active = 0, onPickRoute, markers = [], user, progress = 0, follow = false, followInset = 200, followZoom = 16, followBearing, snap = null, onLongPress, onTap, onMove, onDragStart, children }, ref) {
   const el = useRef(null);
   const map = useRef(null);
   const [styleTick, setStyleTick] = useState(0);
@@ -63,7 +63,7 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
   // Create the map once.
   useEffect(() => {
     let gone = false;
-    loadStyle(dark)
+    loadStyle(dark, look)
       .then((style) => {
         if (gone) return;
         const m = new maplibregl.Map({
@@ -81,9 +81,23 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
         m.once('load', () => setStyleTick((t) => t + 1)); // in case the first style.load fired before we listened
         m.on('moveend', () => live.current.onMove && live.current.onMove());
         m.on('dragstart', () => live.current.onDragStart && live.current.onDragStart());
-        m.on('zoomstart', (e) => {
-          if (e.originalEvent) followRef.current.userAt = performance.now();
-        });
+        // Any pan, pinch, twist or tilt by you lets go of the camera right away (before the
+        // next frame can pull it back). The locate button picks it back up.
+        const letGo = () => {
+          const f = followRef.current;
+          if (!f.on) return;
+          f.on = false;
+          live.current.onDragStart && live.current.onDragStart();
+        };
+        const box = m.getCanvasContainer();
+        box.addEventListener('touchmove', letGo, { passive: true });
+        box.addEventListener('wheel', letGo, { passive: true });
+        box.addEventListener('mousedown', () => box.addEventListener('mousemove', letGo, { once: true }));
+        ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach((ev) =>
+          m.on(ev, (e) => {
+            if (e.originalEvent) letGo();
+          })
+        );
         // Tap a gray alternative to pick it.
         m.on('click', 'alt-line', (e) => {
           const f = e.features && e.features[0];
@@ -122,8 +136,8 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
       first.current = false;
       return;
     }
-    loadStyle(dark).then((s) => map.current && map.current.setStyle(s, { diff: false }));
-  }, [dark]);
+    loadStyle(dark, look).then((s) => map.current && map.current.setStyle(s, { diff: false }));
+  }, [dark, look]);
 
   // Route layers (re-added after each style load).
   const drawn = useRef({ routes: null, raf: 0 });
