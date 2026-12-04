@@ -11,7 +11,7 @@ import { SettingsSheet, SaveTripSheet, LookSheet } from './views/Sheets.jsx';
 import { useApplyTheme, useThemePrefs } from './lib/theme.js';
 import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip, setSettings } from './store.js';
 import { getRoutes, search, along } from './lib/api.js';
-import { weatherAlong, worst } from './lib/weather.js';
+import { weatherAlong, worst, icon as wxIcon } from './lib/weather.js';
 import { describe, placeOf } from './lib/recommend.js';
 import { dist, nearest, project, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
 import { dur, clock, miles } from './lib/format.js';
@@ -687,23 +687,23 @@ export default function App() {
   /* ---------- Map markers ---------- */
   const markers = useMemo(() => {
     const out = [];
-    if (panel === 'search') results.forEach((p, i) => out.push({ id: `r${i}${p.id}`, kind: 'pin', lat: p.lat, lon: p.lon, glyph: '•', label: p.name, onClick: () => pick(p) }));
-    if (panel === 'place' && place) out.push({ id: 'place', kind: 'dest', lat: place.lat, lon: place.lon, glyph: '●' });
+    if (panel === 'search') results.forEach((p, i) => out.push({ id: `r${i}${p.id}`, kind: 'pin', lat: p.lat, lon: p.lon, icon: 'dot', label: p.name, onClick: () => pick(p) }));
+    if (panel === 'place' && place) out.push({ id: 'place', kind: 'dest', lat: place.lat, lon: place.lon, icon: 'dot' });
     if (plan && ['plan', 'stops', 'drive'].includes(panel)) {
       plan.stops.forEach((s, i) => {
         if (s.me) return;
         const end = i === plan.stops.length - 1;
-        out.push({ id: `stop${s.key}`, kind: end ? 'dest' : 'stop', lat: s.lat, lon: s.lon, glyph: end ? '●' : String(i), label: driving ? '' : s.name });
+        out.push({ id: `stop${s.key}`, kind: end ? 'dest' : 'stop', lat: s.lat, lon: s.lon, icon: end ? 'dot' : null, glyph: end ? null : String(i), label: driving ? '' : s.name });
       });
       const w = weather[active];
       if (w && w.spots && panel !== 'stops')
-        w.spots.forEach((s, i) => s.sev >= 1 && out.push({ id: `wx${i}`, kind: 'weather', lat: s.lat, lon: s.lon, sev: s.sev, icon: s.code >= 71 && s.code <= 86 ? '❄︎' : s.code >= 95 ? 'ϟ' : '☂︎', label: `${clock(s.at)} · ${s.temp}°` }));
+        w.spots.forEach((s, i) => s.sev >= 1 && out.push({ id: `wx${i}`, kind: 'weather', lat: s.lat, lon: s.lon, sev: s.sev, icon: wxIcon(s.code), label: `${clock(s.at)} · ${s.temp}°` }));
     }
     if (panel === 'stops') {
-      const glyph = KINDS.find((k) => k.id === stopsQ.kind).glyph;
-      pois.forEach((p, i) => out.push({ id: `poi${p.id || i}`, kind: 'poi', lat: p.lat, lon: p.lon, glyph, active: picked && picked.id === p.id, label: i < 3 ? p.brand || p.name : '', onClick: () => setPicked(p) }));
+      const icon = KINDS.find((k) => k.id === stopsQ.kind).icon;
+      pois.forEach((p, i) => out.push({ id: `poi${p.id || i}`, kind: 'poi', lat: p.lat, lon: p.lon, icon, active: picked && picked.id === p.id, label: i < 3 ? p.brand || p.name : '', onClick: () => setPicked(p) }));
     }
-    if (panel === 'home') places.forEach((p) => out.push({ id: `fav${p.id}`, kind: 'fav', lat: p.lat, lon: p.lon, glyph: p.kind === 'home' ? '⌂' : p.kind === 'work' ? '▪' : '♥', onClick: () => showPlace(p) }));
+    if (panel === 'home') places.forEach((p) => out.push({ id: `fav${p.id}`, kind: 'fav', lat: p.lat, lon: p.lon, icon: p.kind === 'home' ? 'home' : p.kind === 'work' ? 'work' : 'heartOn', onClick: () => showPlace(p) }));
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panel, results, place, plan, weather, active, pois, picked, stopsQ.kind, places, driving]);

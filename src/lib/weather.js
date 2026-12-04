@@ -27,8 +27,9 @@ export function severity(h) {
   return s;
 }
 
+/** Icon name (see lib/icons.js) for a weather code. */
 export const icon = (code) =>
-  code === 0 || code === 1 ? '☀︎' : code === 2 ? '⛅︎' : code === 3 ? '☁︎' : code === 45 || code === 48 ? '≋' : code >= 95 ? 'ϟ' : [71, 73, 75, 77, 85, 86].includes(code) ? '❄︎' : code >= 51 ? '☂︎' : '☁︎';
+  code === 0 || code === 1 ? 'sun' : code === 2 ? 'partly' : code === 3 ? 'cloud' : code === 45 || code === 48 ? 'fog' : code >= 95 ? 'storm' : [71, 73, 75, 77, 85, 86].includes(code) ? 'snow' : code >= 51 ? 'rain' : 'cloud';
 
 let cache = new Map();
 

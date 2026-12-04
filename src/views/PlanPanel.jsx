@@ -133,11 +133,11 @@ export default function PlanPanel({ plan, setPlan, routes, active, setActive, ro
                 {rec &&
                   (rec.notes[i] || []).map((n, j) => (
                     <span key={j} className={`note-line ${n.tone}`}>
-                      <i>{n.icon}</i>
+                      <i><Icon name={n.icon} size={16} /></i>
                       {n.text}
                     </span>
                   ))}
-                {!weather[i] && <span className="note-line info"><i>·</i>Checking weather…</span>}
+                {!weather[i] && <span className="note-line info"><i><Icon name="cloud" size={16} /></i>Checking weather…</span>}
               </div>
               {rec && rec.best === i && <div className="why">{rec.why}</div>}
             </button>
@@ -152,7 +152,7 @@ export default function PlanPanel({ plan, setPlan, routes, active, setActive, ro
             {w.spots.map((s, i) => (
               <div key={i} className={`wx-cell sev${s.sev}`} style={{ '--i': i }}>
                 <small>{i === 0 ? 'Start' : i === w.spots.length - 1 ? 'Arrive' : clock(s.at)}</small>
-                <span className="wi">{wxIcon(s.code)}</span>
+                <span className="wi"><Icon name={wxIcon(s.code)} size={22} /></span>
                 <b>{s.temp}°</b>
                 <small>{s.desc}</small>
               </div>

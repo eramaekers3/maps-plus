@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { loadStyle } from './mapStyle.js';
 import { bounds, project } from '../lib/geo.js';
 import { createMotion } from './motion.js';
+import { iconSVG } from '../lib/icons.js';
 
 const TRAFFIC = ['match', ['get', 'mag'], 1, '#ffcc33', 2, '#ff9500', 3, '#ff3b30', 4, '#a1101a', '#ffcc33'];
 
@@ -398,8 +399,8 @@ function shade(hex, f) {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 function markerHTML(d) {
-  if (d.kind === 'weather') return `<span class="wx sev${d.sev}">${esc(d.icon)}<b>${esc(d.label)}</b></span>`;
+  if (d.kind === 'weather') return `<span class="wx sev${d.sev}">${iconSVG(d.icon, 15)}<b>${esc(d.label)}</b></span>`;
   if (d.kind === 'stopnum') return `<span class="stopnum">${esc(d.label)}</span>`;
-  const glyph = d.glyph || (d.kind === 'dest' ? '●' : d.kind === 'pin' ? '●' : '•');
-  return `<span class="pin"><span class="pin-head"><span>${esc(glyph)}</span></span>${d.label ? `<span class="pin-label">${esc(d.label)}</span>` : ''}</span>`;
+  const inner = d.glyph ? esc(d.glyph) : iconSVG(d.icon || 'dot', d.icon && d.icon !== 'dot' ? 16 : 14, 2.2);
+  return `<span class="pin"><span class="pin-head"><span>${inner}</span></span>${d.label ? `<span class="pin-label">${esc(d.label)}</span>` : ''}</span>`;
 }

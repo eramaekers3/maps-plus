@@ -2,9 +2,9 @@ import { Icon, Seg, Loading } from '../components/ui.jsx';
 import { clock, dur } from '../lib/format.js';
 
 export const KINDS = [
-  { id: 'gas', name: 'Gas', glyph: '⛽' },
-  { id: 'food', name: 'Fast food', glyph: '🍔' },
-  { id: 'coffee', name: 'Coffee', glyph: '☕' },
+  { id: 'gas', name: 'Gas', icon: 'gas' },
+  { id: 'food', name: 'Fast food', icon: 'burger' },
+  { id: 'coffee', name: 'Coffee', icon: 'coffee' },
 ];
 const MINS = [15, 30, 45, 60, 90, 120];
 
@@ -25,7 +25,7 @@ export default function StopsPanel({ q, setQ, rangeMiles, results, loading, erro
       <div className="kind-row">
         {KINDS.map((k) => (
           <button key={k.id} className={`kind${q.kind === k.id ? ' on' : ''}`} onClick={() => setQ({ ...q, kind: k.id, mode: k.id === 'gas' ? q.mode : 'time' })}>
-            <span className="ke">{k.glyph}</span>
+            <span className="ke"><Icon name={k.icon} size={24} /></span>
             {k.name}
           </button>
         ))}
@@ -99,7 +99,7 @@ export default function StopsPanel({ q, setQ, rangeMiles, results, loading, erro
           {results.map((p, i) => (
             <div key={p.id || i} className={`row${picked && picked.id === p.id ? ' picked' : ''}`}>
               <button className="ri" onClick={() => onPick(p)} style={{ border: 0 }}>
-                {KINDS.find((k) => k.id === q.kind).glyph}
+                <Icon name={KINDS.find((k) => k.id === q.kind).icon} size={18} />
               </button>
               <button className="rt" style={{ border: 0, background: 'none', textAlign: 'left', padding: 0, color: 'inherit' }} onClick={() => onPick(p)}>
                 <b>{p.brand && !p.name.includes(p.brand) ? `${p.brand} · ${p.name}` : p.name}</b>

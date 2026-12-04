@@ -144,7 +144,7 @@ export default function DrivePanel({ remaining, meters, dest, ahead, checking, l
       <div className="actions">
         {KINDS.map((k) => (
           <button key={k.id} className="act" onClick={() => onQuick(k.id)}>
-            <span style={{ fontSize: 22, lineHeight: 1 }}>{k.glyph}</span>
+            <Icon name={k.icon} size={22} />
             <span>{k.name}</span>
           </button>
         ))}

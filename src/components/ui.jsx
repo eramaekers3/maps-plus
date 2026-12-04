@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useToast, dismissToast } from './toast.js';
 import { pinSVG } from '../lib/logo.js';
+import { PATHS, has } from '../lib/icons.js';
 
 export function LogoMark({ size = 24 }) {
   return <span className="logo-mark" style={{ width: size, height: size }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: pinSVG(undefined, { size, id: `lm${size}` }) }} />;
@@ -14,10 +15,6 @@ const P = {
   settings: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
   car: <><path d="M5 16.5V12l1.8-4.6A2 2 0 0 1 8.7 6h6.6a2 2 0 0 1 1.9 1.4L19 12v4.5" /><path d="M3.5 12.5h17v4h-17Z" /><circle cx="7.5" cy="16.5" r="1.6" /><circle cx="16.5" cy="16.5" r="1.6" /></>,
   route: <><circle cx="6" cy="18" r="2.3" /><circle cx="18" cy="6" r="2.3" /><path d="M8.3 18h6.2a3.5 3.5 0 0 0 0-7h-5a3.5 3.5 0 0 1 0-7h6.2" /></>,
-  home: <><path d="M4 11.2 12 4.5l8 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19v-7.8Z" /><path d="M9.5 20.5v-5.5h5v5.5" /></>,
-  work: <><rect x="3.5" y="7.5" width="17" height="12" rx="2.5" /><path d="M9 7.5V5.5h6v2M3.5 12.5h17" /></>,
-  heart: <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20Z" />,
-  heartOn: <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20Z" fill="currentColor" />,
   pin: <><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
@@ -29,9 +26,6 @@ const P = {
   trash: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" />,
   save: <><path d="M6 3.5h12v17l-6-4-6 4Z" /></>,
   share: <><path d="M12 15V3.5M8 7.5l4-4 4 4" /><path d="M6 11.5H5v9h14v-9h-1" /></>,
-  gas: <><path d="M5 20.5V5.5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15M3.5 20.5h13M7.5 8h5" /><path d="M15 10.5h1.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 0 3 0V8l-2.5-2.5" /></>,
-  burger: <><path d="M4 10.5a8 5.5 0 0 1 16 0Z" /><path d="M3.5 13.5h17M4.5 16.5h15a0 0 0 0 1 0 0 2.5 2.5 0 0 1-2.5 2.5H7a2.5 2.5 0 0 1-2.5-2.5Z" /></>,
-  coffee: <><path d="M4.5 9.5h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5Z" /><path d="M16.5 10.5h1a2.5 2.5 0 0 1 0 5h-1.2M8 3.5c0 1.5 1 1.5 1 3M12 3.5c0 1.5 1 1.5 1 3" /></>,
   stops: <><circle cx="12" cy="12" r="8.5" /><path d="M8 12h8M12 8v8" /></>,
   weather: <><path d="M7 18.5h10a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.7-1.3A4 4 0 0 0 7 18.5Z" /></>,
   bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z" />,
@@ -54,6 +48,7 @@ const P = {
   flag: <path d="M5.5 21V4M5.5 4.5h11l-2 4 2 4h-11" />,
 };
 export function Icon({ name, size = 20 }) {
+  if (has(name)) return <svg className="icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PATHS[name] }} />;
   return (
     <svg className="icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       {P[name] || P.pin}

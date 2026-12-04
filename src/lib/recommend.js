@@ -18,21 +18,21 @@ export function describe(routes, weather) {
     if (delay >= 120) {
       const big = [...r.traffic].sort((a, b) => b.delay - a.delay)[0];
       const where = big ? placeOf(r, big.from) : '';
-      out.push({ tone: delay > 900 ? 'bad' : delay > 300 ? 'warn' : 'info', icon: '●', text: `+${dur(delay)} predicted traffic${where ? ` ${where}` : ''}` });
-    } else out.push({ tone: 'good', icon: '●', text: 'Light traffic expected' });
+      out.push({ tone: delay > 900 ? 'bad' : delay > 300 ? 'warn' : 'info', icon: 'traffic', text: `+${dur(delay)} predicted traffic${where ? ` ${where}` : ''}` });
+    } else out.push({ tone: 'good', icon: 'traffic', text: 'Light traffic expected' });
     const closed = r.traffic.find((t) => t.cat === 'ROAD_CLOSURE');
-    if (closed) out.push({ tone: 'bad', icon: '⛔︎', text: `Road closure ${placeOf(r, closed.from)}` });
+    if (closed) out.push({ tone: 'bad', icon: 'closed', text: `Road closure ${placeOf(r, closed.from)}` });
     const works = r.traffic.find((t) => t.cat === 'ROAD_WORK');
-    if (works) out.push({ tone: 'warn', icon: '⚠︎', text: `Road work ${placeOf(r, works.from)}` });
+    if (works) out.push({ tone: 'warn', icon: 'roadwork', text: `Road work ${placeOf(r, works.from)}` });
 
     // Weather.
     const w = weather[i];
     if (w && w.spots && w.spots.length) {
       const bad = worst(w.spots);
       if (bad.sev >= 2) out.push({ tone: bad.sev === 3 ? 'bad' : 'warn', icon: wxIcon(bad.code), text: `${bad.desc} around ${clock(bad.at)}, ${bad.temp}°` });
-      else if (bad.sev === 1) out.push({ tone: 'info', icon: '☂︎', text: `${bad.desc} around ${clock(bad.at)}` });
+      else if (bad.sev === 1) out.push({ tone: 'info', icon: wxIcon(bad.code), text: `${bad.desc} around ${clock(bad.at)}` });
     }
-    if (w && w.tooFar) out.push({ tone: 'info', icon: '·', text: 'Weather forecast only covers the next 2 weeks' });
+    if (w && w.tooFar) out.push({ tone: 'info', icon: 'calendar', text: 'Weather forecast only covers the next 2 weeks' });
     return out;
   });
 
