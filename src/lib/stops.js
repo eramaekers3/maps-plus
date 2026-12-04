@@ -1,5 +1,5 @@
 // Ranks stops along the route. Everything is scored in "minutes of your time":
-//   - how far from when (or where) you wanted to stop
+//   - how far from when (or where) you wanted to stop (in "within" mode, barely at all)
 //   - the minutes the detour adds
 //   - for gas with prices: the extra dollars this fill-up costs vs. the cheapest nearby,
 //     at $0.30 a minute (about $18 an hour)
@@ -60,7 +60,8 @@ export function rankStops({ found, favFound = [], prices = [], r, i0, i1, baseT,
       o.fuelLeft = fuel.left - (r.cum[idx] - fuel.baseD) / 1609.344;
       gallons = Math.max(2, tankGallons * (1 - Math.max(0, o.fuelLeft) / rangeMiles));
       score = (fuel.end - r.cum[idx]) / 1609.344 / 8 + detourMin * 1.6;
-    } else score = Math.abs(r.times[idx] - target) / 60 + detourMin * 1.6;
+    } else if (target != null) score = Math.abs(r.times[idx] - target) / 60 + detourMin * 1.6;
+    else score = detourMin * 1.6 + (r.times[idx] - baseT) / 60 / 25; // "within": timing barely matters
     if (cheapest != null) {
       const price = p.price != null ? p.price : median; // unknown price: assume typical
       o.extra = (price - cheapest) * gallons; // dollars more than the cheapest

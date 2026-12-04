@@ -7,7 +7,7 @@ import { HomePanel, SearchPanel, PlacePanel } from './views/HomePanel.jsx';
 import PlanPanel from './views/PlanPanel.jsx';
 import StopsPanel, { KINDS } from './views/StopsPanel.jsx';
 import DrivePanel, { TurnCard, Suggestion } from './views/DrivePanel.jsx';
-import { SettingsSheet, SaveTripSheet, LookSheet } from './views/Sheets.jsx';
+import { SettingsSheet, SaveTripSheet, LookSheet, FavPicker } from './views/Sheets.jsx';
 import { useApplyTheme, useThemePrefs } from './lib/theme.js';
 import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip, setSettings } from './store.js';
 import { getRoutes, search, along, gasPrices } from './lib/api.js';
@@ -72,6 +72,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);
+  const [favKind, setFavKind] = useState(null);
   const pad = useCallback(() => ({ bottom: Math.min(sheetH, window.innerHeight * 0.55) + 44, top: driving ? 150 : 90 }), [sheetH, driving]);
 
   /* ---------- Search ---------- */
@@ -256,7 +257,7 @@ export default function App() {
   };
 
   /* ---------- Stops along the way ---------- */
-  const [stopsQ, setStopsQ] = useState({ kind: 'gas', mode: 'time', minutes: 45, fuelUnit: 'miles', milesLeft: '', pct: '', searched: false });
+  const [stopsQ, setStopsQ] = useState({ kind: 'gas', mode: 'time', minutes: 45, within: 120, fuelUnit: 'miles', milesLeft: '', pct: '', searched: false });
   const [pois, setPois] = useState([]);
   const [poiLoading, setPoiLoading] = useState(false);
   const [poiErr, setPoiErr] = useState('');
@@ -308,6 +309,11 @@ export default function App() {
           info = `Fill up within the next ${Math.round(usable / 1609.344)} mi. These keep a ${Math.round(reserve)} mi cushion, best picks get the most out of your tank.`;
         }
         fuel = { left, baseD, end: r.cum[i1] };
+      } else if (q.mode === 'within') {
+        // Everything from here to the next N hours, ranked by favorites, price and detour.
+        i0 = base;
+        i1 = indexAtTime(r, baseT + q.within * 60);
+        if (r.times[last] - baseT < q.within * 60) info = 'That’s past the end of the drive, so here’s everything on the way.';
       } else {
         target = baseT + q.minutes * 60;
         if (target > r.times[last]) {
@@ -327,7 +333,7 @@ export default function App() {
         const w0 = target != null ? indexAtTime(r, Math.max(baseT, target - 25 * 60)) : i0;
         const w1 = target != null ? indexAtTime(r, target + 25 * 60) : i1;
         const [found, favFound, priceRes] = await Promise.all([
-          along(slice(r, i0, i1), q.kind, 480),
+          along(slice(r, i0, i1), q.kind, q.mode === 'within' ? 600 : 480),
           Promise.all(favs.map((f) => along(slice(r, w0, Math.max(w1, w0 + 2)), 'brand', 600, f).catch(() => []))).then((x) => x.flat()),
           q.kind === 'gas' ? gasPrices(slice(r, Math.min(i0, w0), Math.max(i1, w1)), settings.fuelType || 'REGULAR_UNLEADED').catch(() => ({ stations: [] })) : Promise.resolve({ stations: [] }),
         ]);
@@ -349,7 +355,7 @@ export default function App() {
         });
         const scored = ranked.list;
         if (q.kind === 'gas' && priceRes.available === false && priceRes.capped) setPoiInfo((x) => [x, 'Gas prices are paused for now (free monthly limit). Stations are ranked by timing and detour.'].filter(Boolean).join(' '));
-        setPois(scored.slice(0, 8));
+        setPois(scored.slice(0, q.mode === 'within' ? 14 : 8));
         setPicked(null);
         setStopsQ((x) => (x.searched ? x : { ...x, searched: true }));
       } catch (e) {
@@ -363,7 +369,7 @@ export default function App() {
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panel, stopsQ.kind, stopsQ.mode, stopsQ.minutes, stopsQ.fuelUnit, stopsQ.milesLeft, stopsQ.pct, routes, active, settings.favBrands, settings.fuelType]);
+  }, [panel, stopsQ.kind, stopsQ.mode, stopsQ.minutes, stopsQ.within, stopsQ.fuelUnit, stopsQ.milesLeft, stopsQ.pct, routes, active, settings.favBrands, settings.fuelType]);
 
   const addPoi = (p) => {
     const r = routes[active];
@@ -863,6 +869,7 @@ export default function App() {
           if (!list.some((f) => f.toLowerCase() === name.toLowerCase())) setSettings({ favBrands: { ...all, [stopsQ.kind]: [...list, name] } });
           toast(`${name} added to favorites`);
         }}
+        onEditFavs={() => setFavKind(stopsQ.kind)}
         onUnfav={(name) => {
           const all = { gas: [], food: [], coffee: [], ...(settings.favBrands || {}) };
           setSettings({ favBrands: { ...all, [stopsQ.kind]: (all[stopsQ.kind] || []).filter((f) => f !== name) } });
@@ -1002,6 +1009,7 @@ export default function App() {
       </CardSheet>
 
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
+      {favKind && <FavPicker kind={favKind} seen={pois.map((p) => p.brand).filter(Boolean)} onClose={() => setFavKind(null)} />}
       {lookOpen && <LookSheet onClose={() => setLookOpen(false)} dark={dark} accent={theme.accent} />}
       {saveOpen && plan && (
         <SaveTripSheet

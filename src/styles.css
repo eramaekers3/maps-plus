@@ -573,3 +573,12 @@ input[type='range'] { flex: 1; accent-color: var(--acc); height: 28px; }
 .row .rt .poi-when { margin-top: 3px; white-space: normal; color: var(--muted); font-size: 12.5px; }
 .poi-meta .tag { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; }
 .poi-meta .tag .icon { display: inline-block; width: 11px; height: 11px; }
+
+.brand-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.brand { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 8px 13px; font-weight: 700; font-size: 14.5px; transition: background 0.15s, color 0.15s, transform 0.15s var(--spring); }
+.brand .icon { color: var(--muted); }
+.brand.on { background: color-mix(in srgb, #ff4f7b 16%, var(--surface)); border-color: color-mix(in srgb, #ff4f7b 45%, transparent); }
+.brand.on .icon { color: #ff4f7b; }
+.brand:active { transform: scale(0.95); }
+.chip .icon { vertical-align: -2px; }
+.chip.on .icon { color: inherit; }

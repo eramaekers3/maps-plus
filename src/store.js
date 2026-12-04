@@ -54,7 +54,11 @@ export const useStore = (pick = (s) => s) =>
     )
   );
 
-export const setSettings = (c) => set({ settings: { ...state.settings, ...c } });
+export const setSettings = (c) => {
+  set({ settings: { ...state.settings, ...c } });
+  // Favorite places also go to your account, so they follow you to a new phone.
+  if (c.favBrands && supabase && state.user) supabase.auth.updateUser({ data: { mapsFavBrands: c.favBrands } }).catch(() => {});
+};
 
 export function addRecent(p) {
   const item = { name: p.name, address: p.address || p.city || '', lat: p.lat, lon: p.lon, brand: p.brand || null, category: p.category || null };
@@ -93,6 +97,15 @@ export const signOut = () => supabase.auth.signOut();
 
 export async function loadAll() {
   if (!supabase || !state.user) return;
+  try {
+    const { data } = await supabase.auth.getUser();
+    const saved = data && data.user && data.user.user_metadata && data.user.user_metadata.mapsFavBrands;
+    const local = state.settings.favBrands || {};
+    const merge = (k) => [...new Set([...((saved && saved[k]) || []), ...(local[k] || [])])];
+    if (saved) set({ settings: { ...state.settings, favBrands: { gas: merge('gas'), food: merge('food'), coffee: merge('coffee') } } });
+  } catch {
+    /* keep what's on the phone */
+  }
   const [t, p] = await Promise.all([
     supabase.from('maps_trips').select('*').order('updated_at', { ascending: false }),
     supabase.from('maps_places').select('*').order('created_at'),

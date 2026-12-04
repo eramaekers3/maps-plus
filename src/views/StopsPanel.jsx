@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Icon, Seg, Loading } from '../components/ui.jsx';
 import { clock, dur } from '../lib/format.js';
 
@@ -9,9 +8,7 @@ export const KINDS = [
 ];
 const MINS = [15, 30, 45, 60, 90, 120];
 
-export default function StopsPanel({ q, setQ, rangeMiles, results, loading, error, info, picked, onPick, onAdd, onClose, routeSeconds, favs = [], onFav, onUnfav }) {
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
+export default function StopsPanel({ q, setQ, rangeMiles, results, loading, error, info, picked, onPick, onAdd, onClose, routeSeconds, favs = [], onFav, onUnfav, onEditFavs }) {
   const label = KINDS.find((k) => k.id === q.kind).name.toLowerCase();
   const maxMin = Math.max(15, Math.min(600, Math.floor((routeSeconds || 3600) / 60) - 5));
   return (
@@ -35,19 +32,33 @@ export default function StopsPanel({ q, setQ, rangeMiles, results, loading, erro
         ))}
       </div>
 
-      {q.kind === 'gas' && (
-        <Seg
-          small
-          value={q.mode}
-          options={[
-            { id: 'time', name: 'Stop in…' },
-            { id: 'fuel', name: 'Fuel left' },
-          ]}
-          onChange={(mode) => setQ({ ...q, mode })}
-        />
-      )}
+      <Seg
+        small
+        value={q.kind !== 'gas' && q.mode === 'fuel' ? 'time' : q.mode}
+        options={[
+          { id: 'time', name: 'Stop in…' },
+          { id: 'within', name: 'Within…' },
+          ...(q.kind === 'gas' ? [{ id: 'fuel', name: 'Fuel left' }] : []),
+        ]}
+        onChange={(mode) => setQ({ ...q, mode })}
+      />
 
-      {q.mode === 'time' || q.kind !== 'gas' ? (
+      {q.mode === 'within' ? (
+        <div className="card">
+          <div className="card-head"><h2>Show everything in the next</h2></div>
+          <div className="slider-row">
+            <b>{q.within < 60 ? `${q.within} min` : `${Math.floor(q.within / 60)}h${q.within % 60 ? ` ${q.within % 60}m` : ''}`}</b>
+            <input type="range" min={15} max={Math.max(30, maxMin)} step={15} value={Math.min(q.within, Math.max(30, maxMin))} onChange={(e) => setQ({ ...q, within: +e.target.value })} />
+          </div>
+          <div className="chips" style={{ marginTop: 10 }}>
+            {[30, 60, 120, 180, 240].filter((m) => m <= Math.max(30, maxMin + 15)).map((m) => (
+              <button key={m} className={`chip${q.within === m ? ' on' : ''}`} onClick={() => setQ({ ...q, within: m })}>
+                {m < 60 ? `${m}m` : `${m / 60}h`}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : q.mode === 'time' || q.kind !== 'gas' ? (
         <div className="card">
           <div className="card-head"><h2>When do you want to stop?</h2></div>
           <div className="slider-row">
@@ -98,29 +109,15 @@ export default function StopsPanel({ q, setQ, rangeMiles, results, loading, erro
         <span className="fb-title"><Icon name="heartOn" size={15} /> Favorite {label}</span>
         <div className="chips">
           {favs.map((f) => (
-            <button key={f} className="chip on" onClick={() => onUnfav(f)} aria-label={`Remove ${f}`}>
-              {f} <Icon name="x" size={13} />
+            <button key={f} className="chip on" onClick={onEditFavs}>
+              <Icon name="heartOn" size={13} /> {f}
             </button>
           ))}
-          {adding ? (
-            <form
-              className="fb-add"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (name.trim()) onFav(name.trim());
-                setName('');
-                setAdding(false);
-              }}
-            >
-              <input className="input" autoFocus value={name} placeholder={q.kind === 'gas' ? "Casey's, QuikTrip…" : q.kind === 'coffee' ? 'Starbucks, Scooters…' : 'Chick-fil-A, Raising Cane’s…'} onChange={(e) => setName(e.target.value)} onBlur={() => !name && setAdding(false)} />
-            </form>
-          ) : (
-            <button className="chip" onClick={() => setAdding(true)}>
-              <Icon name="plus" size={13} /> Add
-            </button>
-          )}
+          <button className="chip" onClick={onEditFavs}>
+            <Icon name={favs.length ? 'settings' : 'plus'} size={13} /> {favs.length ? 'Edit' : 'Pick favorites'}
+          </button>
         </div>
-        {!favs.length && !adding && <small>Favorites are picked over places that are only a little closer to your time.</small>}
+        {!favs.length && <small>Favorites are picked over places that are only a little closer to your time.</small>}
       </div>
 
       {info && <div className="fuel-msg">{info}</div>}

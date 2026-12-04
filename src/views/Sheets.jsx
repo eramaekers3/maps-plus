@@ -4,6 +4,8 @@ import { ACCENTS, MODES, setTheme, useThemePrefs } from '../lib/theme.js';
 import { useStore, setSettings, signIn, signOut } from '../store.js';
 import { toast } from '../components/toast.js';
 import { LOOKS, PALETTES } from '../map/mapStyle.js';
+import { BRANDS } from '../lib/brands.js';
+import { Icon } from '../components/ui.jsx';
 
 export function SettingsSheet({ onClose }) {
   const user = useStore((s) => s.user);
@@ -13,7 +15,10 @@ export function SettingsSheet({ onClose }) {
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [favKind, setFavKind] = useState(null);
   return (
+    <>
+    {favKind && <FavPicker kind={favKind} onClose={() => setFavKind(null)} />}
     <Sheet title="Settings" onClose={onClose}>
       <div className="sub-head">Account</div>
       {user ? (
@@ -59,6 +64,9 @@ export function SettingsSheet({ onClose }) {
 
       <div className="field-label" style={{ marginTop: 4 }}>Map style</div>
       <LookPicker value={settings.mapLook || 'warm'} onChange={(v) => setSettings({ mapLook: v })} dark={document.documentElement.dataset.theme === 'dark'} accent={theme.accent} />
+
+      <div className="sub-head">Favorite places</div>
+      <FavRows onOpen={setFavKind} />
 
       <div className="sub-head">Car</div>
       <Field label="Range on a full tank (miles)" hint="Used for “% of tank” when finding gas.">
@@ -115,6 +123,7 @@ export function SettingsSheet({ onClose }) {
         Routes, predicted traffic and places by TomTom. Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors via OpenFreeMap. Weather by Open-Meteo.
       </p>
     </Sheet>
+    </>
   );
 }
 
@@ -204,5 +213,62 @@ export function LookSheet({ onClose, dark, accent }) {
       <LookPicker value={settings.mapLook || 'warm'} onChange={(v) => setSettings({ mapLook: v })} dark={dark} accent={accent} />
       <p className="muted small" style={{ margin: 0 }}>Each style has a light and a dark version that follows your Look setting.</p>
     </Sheet>
+  );
+}
+
+const KIND_NAMES = { gas: 'Gas', food: 'Fast food', coffee: 'Coffee' };
+
+/** Toggle favorites from a list of popular chains (plus brands seen on this trip). */
+export function FavPicker({ kind, seen = [], onClose }) {
+  const settings = useStore((s) => s.settings);
+  const all = { gas: [], food: [], coffee: [], ...(settings.favBrands || {}) };
+  const mine = all[kind] || [];
+  const [other, setOther] = useState('');
+  const lower = (x) => x.toLowerCase();
+  const list = [...new Set([...mine, ...seen.filter(Boolean), ...BRANDS[kind]].map((x) => x.trim()))].filter((x, i, a) => a.findIndex((y) => lower(y) === lower(x)) === i);
+  const on = (b) => mine.some((m) => lower(m) === lower(b));
+  const toggle = (b) => setSettings({ favBrands: { ...all, [kind]: on(b) ? mine.filter((m) => lower(m) !== lower(b)) : [...mine, b] } });
+  return (
+    <Sheet title={`Favorite ${KIND_NAMES[kind].toLowerCase()}`} onClose={onClose} actions={(close) => <button className="btn primary" onClick={close}>Done</button>}>
+      <p className="muted small" style={{ margin: 0 }}>Tap to pick. Favorites are recommended over places that are only a bit closer to your time.</p>
+      <div className="brand-grid">
+        {list.map((b) => (
+          <button key={b} className={`brand${on(b) ? ' on' : ''}`} onClick={() => toggle(b)}>
+            <Icon name={on(b) ? 'heartOn' : 'heart'} size={15} />
+            {b}
+          </button>
+        ))}
+      </div>
+      <form
+        className="fb-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (other.trim() && !on(other.trim())) toggle(other.trim());
+          setOther('');
+        }}
+      >
+        <input className="input" value={other} placeholder="Something else? Type it here" onChange={(e) => setOther(e.target.value)} />
+      </form>
+    </Sheet>
+  );
+}
+
+/** Settings rows for the three favorite lists. */
+export function FavRows({ onOpen }) {
+  const settings = useStore((s) => s.settings);
+  const all = settings.favBrands || {};
+  return (
+    <div className="list">
+      {['gas', 'food', 'coffee'].map((k) => (
+        <button key={k} type="button" className="row" onClick={() => onOpen(k)}>
+          <span className="ri"><Icon name={k === 'gas' ? 'gas' : k === 'food' ? 'burger' : 'coffee'} size={18} /></span>
+          <span className="rt">
+            <b>{KIND_NAMES[k]}</b>
+            <small>{(all[k] || []).length ? all[k].join(', ') : 'None yet'}</small>
+          </span>
+          <Icon name="right" size={18} />
+        </button>
+      ))}
+    </div>
   );
 }
