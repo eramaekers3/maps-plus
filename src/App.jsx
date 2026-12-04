@@ -6,7 +6,7 @@ import { toast } from './components/toast.js';
 import { HomePanel, SearchPanel, PlacePanel } from './views/HomePanel.jsx';
 import PlanPanel from './views/PlanPanel.jsx';
 import StopsPanel, { KINDS } from './views/StopsPanel.jsx';
-import DrivePanel, { ManeuverBanner, Suggestion } from './views/DrivePanel.jsx';
+import DrivePanel, { TurnCard, Suggestion } from './views/DrivePanel.jsx';
 import { SettingsSheet, SaveTripSheet } from './views/Sheets.jsx';
 import { useApplyTheme, useThemePrefs } from './lib/theme.js';
 import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip, setSettings } from './store.js';
@@ -379,6 +379,52 @@ export default function App() {
   const dismissed = useRef(0);
   const wake = useRef(null);
 
+  // Keep the trip (and drive mode) if iOS closes the app in the background: it's saved on the
+  // phone and picked back up, routed again from wherever you are, when you reopen maps+.
+  const TRIP_KEY = 'mapsplus.trip';
+  const resume = useRef(null);
+  useEffect(() => {
+    try {
+      const t = JSON.parse(localStorage.getItem(TRIP_KEY) || 'null');
+      if (t && t.plan && Date.now() - t.at < 12 * 3600000) {
+        const stops = t.plan.stops.map((x) => (x.me ? ME() : { ...x, key: kk() }));
+        setPlan({ ...t.plan, stops, when: t.driving || t.plan.when.mode === 'now' || t.plan.when.time < Date.now() ? { mode: 'now', time: Date.now() } : t.plan.when });
+        if (t.driving) resume.current = true;
+        else setPanel('plan');
+        setDetent(t.driving ? 'peek' : 'half');
+      }
+    } catch {
+      /* ignore */
+    }
+     
+  }, []);
+  useEffect(() => {
+    try {
+      if (plan && ['plan', 'stops', 'drive'].includes(panel)) localStorage.setItem(TRIP_KEY, JSON.stringify({ plan: { ...plan, stops: plan.stops.map(({ key, ...x }) => x) }, driving, at: Date.now() }));
+      else if (!plan) localStorage.removeItem(TRIP_KEY);
+    } catch {
+      /* ignore */
+    }
+  }, [plan, driving, panel]);
+  // Resume driving once we know where you are.
+  useEffect(() => {
+    if (!resume.current || !pos || !plan) return;
+    resume.current = null;
+    setDriving(true);
+    setFollow(true);
+    setPanel('drive');
+    setDetent('peek');
+    navigator.wakeLock?.request('screen').then((w) => (wake.current = w)).catch(() => {});
+    // Sound and screen-awake need a tap after a fresh start; the first touch does it.
+    const unlock = () => {
+      unlockSound();
+      if (!wake.current) navigator.wakeLock?.request('screen').then((w) => (wake.current = w)).catch(() => {});
+    };
+    window.addEventListener('touchend', unlock, { once: true });
+    toast('Picked up your trip');
+     
+  }, [pos, plan]);
+
   const startDrive = async () => {
     if (!posRef.current) return toast('Turn on Location for maps+ to drive.');
     setPlan((p) => ({ ...p, when: { mode: 'now', time: Date.now() }, stops: p.stops[0].me ? p.stops : [ME(), ...p.stops] }));
@@ -402,6 +448,11 @@ export default function App() {
   };
   const endDrive = () => {
     setDriving(false);
+    try {
+      localStorage.removeItem('mapsplus.trip');
+    } catch {
+      /* ignore */
+    }
     setSuggestion(null);
     setAhead(null);
     setPanel('plan');
@@ -472,6 +523,10 @@ export default function App() {
       say('You have arrived.', 'arrive');
       toast(`Arrived at ${stops[stops.length - 1].name}`);
       endDrive();
+      // Trip's done: back to the map instead of reopening old directions later.
+      setPlan(null);
+      setRoutes([]);
+      setPanel('home');
       return;
     }
     // Voice: once at ~400 m and again just before the turn.
@@ -665,6 +720,16 @@ export default function App() {
   const idx = driving ? progress : 0;
   const here = driving ? spot : { along: 0, time: 0 };
   const nextStep = driving && r ? r.turns.find((s) => s.offset > here.along + 8) : null;
+  // Every turn left on the trip, with how far and when.
+  const upcoming = driving && r ? r.turns.filter((s) => s.offset > here.along + 8).map((s) => ({ ...s, metersTo: s.offset - here.along, at: Date.now() + (s.time - here.time) * 1000 })) : [];
+  // Camera zoom: wide on open road, closer as a turn comes up.
+  const followZoom = (() => {
+    const v = pos && pos.speed != null ? pos.speed : 15;
+    const base = v >= 24 ? 14.6 : v >= 13 ? 15.2 : 15.9;
+    const d = nextStep ? nextStep.offset - here.along : Infinity;
+    if (d >= 1500) return base;
+    return base + (17 - base) * (1 - d / 1500);
+  })();
   const remaining = r ? Math.max(0, r.times[r.points.length - 1] - here.time) : 0;
   const remainingM = r ? Math.max(0, r.meters - here.along) : 0;
   // Which way the road goes here (used to point the camera before your heading is known).
@@ -846,7 +911,8 @@ export default function App() {
         active={active}
         snap={driving ? r : null}
         follow={driving && follow}
-        followPad={{ bottom: Math.min(sheetH, window.innerHeight * 0.5) + 10, top: 150 }}
+        followInset={Math.min(sheetH, window.innerHeight * 0.5)}
+        followZoom={followZoom}
         followBearing={routeBearing}
         onPickRoute={(i) => !driving && setActive(i)}
         markers={markers}
@@ -863,7 +929,7 @@ export default function App() {
           maps<b>+</b>
         </div>
       )}
-      {driving && <ManeuverBanner key={nextStep ? nextStep.offset : 'none'} step={nextStep} metersTo={nextStep ? nextStep.offset - here.along : 0} />}
+      {driving && <TurnCard upcoming={upcoming} />}
 
       <div className={`fab-stack${driving ? ' drive-fabs' : ''}`}>
         <div className="fab-group glass">

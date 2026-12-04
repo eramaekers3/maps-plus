@@ -27,7 +27,7 @@ const doneData = (route, upto) =>
     ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route.points.slice(0, upto + 1) } }
     : { type: 'FeatureCollection', features: [] };
 
-const MapView = forwardRef(function MapView({ dark, accent, routes = [], active = 0, onPickRoute, markers = [], user, progress = 0, follow = false, followPad, followBearing, snap = null, onLongPress, onTap, onMove, onDragStart, children }, ref) {
+const MapView = forwardRef(function MapView({ dark, accent, routes = [], active = 0, onPickRoute, markers = [], user, progress = 0, follow = false, followInset = 200, followZoom = 16, followBearing, snap = null, onLongPress, onTap, onMove, onDragStart, children }, ref) {
   const el = useRef(null);
   const map = useRef(null);
   const [styleTick, setStyleTick] = useState(0);
@@ -81,6 +81,9 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
         m.once('load', () => setStyleTick((t) => t + 1)); // in case the first style.load fired before we listened
         m.on('moveend', () => live.current.onMove && live.current.onMove());
         m.on('dragstart', () => live.current.onDragStart && live.current.onDragStart());
+        m.on('zoomstart', (e) => {
+          if (e.originalEvent) followRef.current.userAt = performance.now();
+        });
         // Tap a gray alternative to pick it.
         m.on('click', 'alt-line', (e) => {
           const f = e.features && e.features[0];
@@ -216,9 +219,17 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
   // You are here: a smoothed, predicted position drawn every frame (see motion.js).
   const me = useRef(null);
   const motion = useRef(createMotion());
-  const followRef = useRef({ on: false, readyAt: 0, pad: null, bearing: null });
-  followRef.current.pad = followPad;
+  const followRef = useRef({ on: false, readyAt: 0, inset: 200, zoom: 16, bearing: null, z: null, top: null, userAt: 0 });
+  followRef.current.inset = followInset;
+  followRef.current.zoom = followZoom;
   followRef.current.bearing = followBearing;
+  // Where the dot sits while driving: low on the screen (just above the card), so most of the
+  // screen shows the road ahead.
+  const followTop = () => {
+    const H = (el.current && el.current.clientHeight) || window.innerHeight;
+    const y = Math.min(H - followRef.current.inset - 90, H * 0.76);
+    return Math.max(0, 2 * y - H);
+  };
 
   useEffect(() => {
     if (user) motion.current.push(user);
@@ -262,8 +273,10 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
     if (!d) return;
     m.setPadding({ top: 0, right: 0, bottom: 0, left: 0 });
     const bearing = motion.current.dispHeading ?? f.bearing ?? m.getBearing();
-    m.easeTo({ center: [d.lon, d.lat], zoom: Math.max(15.5, Math.min(17, m.getZoom())), pitch: 52, bearing, duration: 900, padding: { top: 0, left: 0, right: 0, bottom: 0, ...(f.pad || {}) } });
-    f.readyAt = performance.now() + 950;
+    f.top = followTop();
+    f.z = f.zoom;
+    m.easeTo({ center: [d.lon, d.lat], zoom: f.zoom, pitch: 55, bearing, duration: 1000, padding: { top: f.top, left: 0, right: 0, bottom: 0 } });
+    f.readyAt = performance.now() + 1050;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow, styleTick]);
 
@@ -322,13 +335,23 @@ const MapView = forwardRef(function MapView({ dark, accent, routes = [], active 
         }
       }
       const f = followRef.current;
-      if (f.on && performance.now() > f.readyAt && !m.isMoving()) {
+      const now = performance.now();
+      if (f.on && now > f.readyAt && !m.isMoving()) {
+        // Ease zoom (closer near turns, wider on open road) and the dot's height on screen.
+        const dt = Math.min(0.1, (now - (f.last || now)) / 1000);
+        const userZoom = now - f.userAt < 8000; // you pinched: leave your zoom alone for a bit
+        if (f.z == null) f.z = m.getZoom();
+        if (!userZoom) f.z += (f.zoom - f.z) * (1 - Math.exp(-dt / 1.6));
+        else f.z = m.getZoom();
+        const top = followTop();
+        f.top = f.top == null ? top : f.top + (top - f.top) * (1 - Math.exp(-dt / 0.35));
         const b = mo.dispHeading ?? f.bearing;
-        m.jumpTo({ center: [at.lon, at.lat], ...(b != null ? { bearing: b } : {}) });
-      } else if (f.on && performance.now() > f.readyAt && moved) {
+        m.jumpTo({ center: [at.lon, at.lat], zoom: f.z, padding: { top: f.top, left: 0, right: 0, bottom: 0 }, ...(b != null ? { bearing: b } : {}) });
+      } else if (f.on && now > f.readyAt && moved) {
         // Pinching while following: keep centered without fighting the zoom.
         m.setCenter([at.lon, at.lat]);
       }
+      f.last = now;
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
