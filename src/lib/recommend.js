@@ -15,10 +15,10 @@ export function describe(routes, weather) {
     const out = [];
     // Traffic you'll hit (predicted for when you get there).
     const delay = r.delay || 0;
-    if (delay >= 60) {
+    if (delay >= 120) {
       const big = [...r.traffic].sort((a, b) => b.delay - a.delay)[0];
       const where = big ? placeOf(r, big.from) : '';
-      out.push({ tone: delay > 900 ? 'bad' : 'warn', icon: '●', text: `+${dur(delay)} predicted traffic${where ? ` ${where}` : ''}` });
+      out.push({ tone: delay > 900 ? 'bad' : delay > 300 ? 'warn' : 'info', icon: '●', text: `+${dur(delay)} predicted traffic${where ? ` ${where}` : ''}` });
     } else out.push({ tone: 'good', icon: '●', text: 'Light traffic expected' });
     const closed = r.traffic.find((t) => t.cat === 'ROAD_CLOSURE');
     if (closed) out.push({ tone: 'bad', icon: '⛔︎', text: `Road closure ${placeOf(r, closed.from)}` });

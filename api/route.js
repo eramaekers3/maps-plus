@@ -84,7 +84,9 @@ export default async function handler(req, res) {
       return {
         meters: s.lengthInMeters,
         seconds: s.travelTimeInSeconds,
-        delay: s.trafficDelayInSeconds || 0,
+        // How much slower than empty roads: predicted rush hour plus any incidents.
+        // (TomTom's own trafficDelay only counts live incidents.)
+        delay: Math.max(s.trafficDelayInSeconds || 0, s.noTrafficTravelTimeInSeconds ? s.travelTimeInSeconds - s.noTrafficTravelTimeInSeconds : 0),
         noTraffic: s.noTrafficTravelTimeInSeconds || null,
         historic: s.historicTrafficTravelTimeInSeconds || null,
         live: s.liveTrafficIncidentsTravelTimeInSeconds || null,
