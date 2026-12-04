@@ -25,7 +25,7 @@ export default function StopsPanel({ q, setQ, rangeMiles, results, loading, erro
 
       <div className="kind-row">
         {KINDS.map((k) => (
-          <button key={k.id} className={`kind${q.kind === k.id ? ' on' : ''}`} onClick={() => setQ({ ...q, kind: k.id, mode: k.id === 'gas' ? q.mode : 'time' })}>
+          <button key={k.id} className={`kind k-${k.id}${q.kind === k.id ? ' on' : ''}`} onClick={() => setQ({ ...q, kind: k.id, mode: k.id === 'gas' ? q.mode : 'time' })}>
             <span className="ke"><Icon name={k.icon} size={24} /></span>
             {k.name}
           </button>
@@ -128,7 +128,7 @@ export default function StopsPanel({ q, setQ, rangeMiles, results, loading, erro
         <div className="list">
           {results.map((p, i) => (
             <div key={p.id || i} className={`row${picked && picked.id === p.id ? ' picked' : ''}`}>
-              <button className="ri logo-ri" onClick={() => onPick(p)} style={{ border: 0 }}>
+              <button className={`ri logo-ri k-${q.kind}`} onClick={() => onPick(p)} style={{ border: 0 }}>
                 <Logo of={p} icon={KINDS.find((k) => k.id === q.kind).icon} size={18} />
               </button>
               <button className="rt" style={{ border: 0, background: 'none', textAlign: 'left', padding: 0, color: 'inherit' }} onClick={() => onPick(p)}>

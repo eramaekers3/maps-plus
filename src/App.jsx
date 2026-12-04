@@ -8,7 +8,7 @@ import PlanPanel from './views/PlanPanel.jsx';
 import StopsPanel, { KINDS } from './views/StopsPanel.jsx';
 import DrivePanel, { TurnCard, Suggestion } from './views/DrivePanel.jsx';
 import { SettingsSheet, SaveTripSheet, LookSheet, FavPicker } from './views/Sheets.jsx';
-import { useApplyTheme, useThemePrefs } from './lib/theme.js';
+import { useApplyTheme, useThemePrefs, mainColor } from './lib/theme.js';
 import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip, setSettings } from './store.js';
 import { getRoutes, search, along, gasPrices } from './lib/api.js';
 import { rankStops } from './lib/stops.js';
@@ -723,7 +723,7 @@ export default function App() {
     }
     if (panel === 'stops') {
       const icon = KINDS.find((k) => k.id === stopsQ.kind).icon;
-      pois.forEach((p, i) => out.push({ id: `poi${p.id || i}`, kind: 'poi', lat: p.lat, lon: p.lon, icon, logo: logoFor(p, 64), active: picked && picked.id === p.id, label: p.price != null ? `$${p.price.toFixed(2)}` : i < 3 ? p.brand || p.name : '', onClick: () => setPicked(p) }));
+      pois.forEach((p, i) => out.push({ id: `poi${p.id || i}`, kind: `poi k-${stopsQ.kind}`, lat: p.lat, lon: p.lon, icon, logo: logoFor(p, 64), active: picked && picked.id === p.id, label: p.price != null ? `$${p.price.toFixed(2)}` : i < 3 ? p.brand || p.name : '', onClick: () => setPicked(p) }));
     }
     if (panel === 'home') places.forEach((p) => out.push({ id: `fav${p.id}`, kind: 'fav', lat: p.lat, lon: p.lon, icon: p.kind === 'home' ? 'home' : p.kind === 'work' ? 'work' : 'heartOn', onClick: () => showPlace(p) }));
     return out;
@@ -942,7 +942,7 @@ export default function App() {
         ref={mapRef}
         dark={dark}
         look={settings.mapLook || 'warm'}
-        accent={theme.accent}
+        accent={mainColor(theme)}
         routes={showRoutes}
         active={active}
         snap={driving ? r : null}
@@ -969,14 +969,14 @@ export default function App() {
 
       <div className={`fab-stack${driving ? ' drive-fabs' : ''}`}>
         <div className="fab-group glass">
-          <button onClick={() => setSettingsOpen(true)} aria-label="Settings">
+          <button className="t-c3" onClick={() => setSettingsOpen(true)} aria-label="Settings">
             <Icon name="settings" />
           </button>
-          <button onClick={() => setLookOpen(true)} aria-label="Map style">
+          <button className="t-c2" onClick={() => setLookOpen(true)} aria-label="Map style">
             <Icon name="map" />
           </button>
           <button
-            className={driving ? (follow ? 'on' : 'recenter') : ''}
+            className={driving ? (follow ? 'on' : 'recenter') : 't-acc'}
             aria-label={driving && !follow ? 'Back to my location' : 'Show my location'}
             onClick={() => {
               if (driving) setFollow(true);
@@ -988,6 +988,7 @@ export default function App() {
           </button>
           {driving && (
             <button
+              className="t-c4"
               aria-label="Route overview"
               onClick={() => {
                 setFollow(false);
@@ -1011,7 +1012,7 @@ export default function App() {
 
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
       {favKind && <FavPicker kind={favKind} seen={pois.map((p) => p.brand).filter(Boolean)} onClose={() => setFavKind(null)} />}
-      {lookOpen && <LookSheet onClose={() => setLookOpen(false)} dark={dark} accent={theme.accent} />}
+      {lookOpen && <LookSheet onClose={() => setLookOpen(false)} dark={dark} accent={mainColor(theme)} />}
       {saveOpen && plan && (
         <SaveTripSheet
           initial={plan.name || `To ${plan.stops[plan.stops.length - 1].name}`}

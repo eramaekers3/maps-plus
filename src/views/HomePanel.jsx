@@ -47,18 +47,18 @@ export function HomePanel({ pos, places, trips, recents, signedIn, onSearch, onP
         {!signedIn && <button onClick={onSettings}>Sign in to save</button>}
       </div>
       <div className="favs">
-        <button className={`fav${home ? '' : ' add'}`} onClick={() => (home ? onPick(home) : onFav('home'))}>
+        <button className={`fav t-c2${home ? '' : ' add'}`} onClick={() => (home ? onPick(home) : onFav('home'))}>
           <span className="disc"><Icon name="home" size={24} /></span>
           <b>Home</b>
           <small>{home ? away(home, pos) || 'Saved' : 'Add'}</small>
         </button>
-        <button className={`fav${work ? '' : ' add'}`} onClick={() => (work ? onPick(work) : onFav('work'))}>
+        <button className={`fav t-c4${work ? '' : ' add'}`} onClick={() => (work ? onPick(work) : onFav('work'))}>
           <span className="disc"><Icon name="work" size={24} /></span>
           <b>Work</b>
           <small>{work ? away(work, pos) || 'Saved' : 'Add'}</small>
         </button>
         {favs.map((f) => (
-          <button className="fav" key={f.id} onClick={() => onPick(f)}>
+          <button className="fav t-fav" key={f.id} onClick={() => onPick(f)}>
             <span className="disc"><Icon name="heartOn" size={22} /></span>
             <b>{f.name}</b>
             <small>{away(f, pos)}</small>
@@ -78,7 +78,7 @@ export function HomePanel({ pos, places, trips, recents, signedIn, onSearch, onP
               const last = t.stops[t.stops.length - 1];
               return (
                 <button className="row" key={t.id} onClick={() => onTrip(t)}>
-                  <span className="ri acc"><Icon name="route" size={18} /></span>
+                  <span className="ri tint t-acc"><Icon name="route" size={18} /></span>
                   <span className="rt">
                     <b>{t.name}</b>
                     <small>
@@ -104,7 +104,7 @@ export function HomePanel({ pos, places, trips, recents, signedIn, onSearch, onP
           <div className="list">
             {recents.map((r, i) => (
               <button className="row" key={i} onClick={() => onPick(r)}>
-                <span className="ri"><Icon name="clock" size={18} /></span>
+                <span className="ri tint t-c3"><Icon name="clock" size={18} /></span>
                 <span className="rt">
                   <b>{r.name}</b>
                   <small>{r.address}</small>
@@ -193,16 +193,16 @@ export function PlacePanel({ place, pos, quick, saved, canAddStop, onDirections,
           <span>{quick ? quick : pos ? 'Directions' : 'Directions'}</span>
         </button>
         {canAddStop && (
-          <button className="act" onClick={onAddStop}>
+          <button className="act t-c2" onClick={onAddStop}>
             <Icon name="plus" size={22} />
             <span>Add stop</span>
           </button>
         )}
-        <button className="act" onClick={onSave}>
+        <button className="act t-fav" onClick={onSave}>
           <Icon name={saved ? 'heartOn' : 'heart'} size={22} />
           <span>{saved ? 'Saved' : 'Save'}</span>
         </button>
-        <a className="act" href={`https://maps.apple.com/?daddr=${place.lat},${place.lon}&dirflg=d`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+        <a className="act t-c3" href={`https://maps.apple.com/?daddr=${place.lat},${place.lon}&dirflg=d`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
           <Icon name="share" size={22} />
           <span>Apple Maps</span>
         </a>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Sheet, Field, Seg, Toggle } from '../components/ui.jsx';
-import { ACCENTS, MODES, setTheme, useThemePrefs } from '../lib/theme.js';
+import { ACCENTS, MODES, PALETTES as THEMES, setTheme, useThemePrefs, mainColor } from '../lib/theme.js';
 import { useStore, setSettings, signIn, signOut } from '../store.js';
 import { toast } from '../components/toast.js';
 import { LOOKS, PALETTES } from '../map/mapStyle.js';
@@ -56,14 +56,32 @@ export function SettingsSheet({ onClose }) {
 
       <div className="sub-head">Look</div>
       <Seg value={theme.mode} options={MODES} onChange={(mode) => setTheme({ mode })} />
+      <div className="field-label" style={{ marginTop: 4 }}>Colors</div>
+      <div className="palette-grid">
+        {THEMES.map((p) => {
+          const c = p.c || { acc: theme.accent, c2: theme.accent, c3: theme.accent, c4: theme.accent, gas: theme.accent };
+          return (
+            <button key={p.id} className={`palette${(theme.palette || 'maps') === p.id ? ' on' : ''}`} onClick={() => setTheme({ palette: p.id })}>
+              <span className="dots">
+                {[c.acc, c.c2, c.c3, c.c4, c.food || c.acc].map((x, i) => (
+                  <i key={i} style={{ background: x }} />
+                ))}
+              </span>
+              <span>{p.name}</span>
+            </button>
+          );
+        })}
+      </div>
+      {(theme.palette || 'maps') === 'single' && (
       <div className="accent-row">
         {ACCENTS.map((a) => (
           <button key={a.id} className={`swatch${theme.accent === a.hex ? ' on' : ''}`} style={{ background: a.hex }} aria-label={a.name} onClick={() => setTheme({ accent: a.hex })} />
         ))}
       </div>
+      )}
 
       <div className="field-label" style={{ marginTop: 4 }}>Map style</div>
-      <LookPicker value={settings.mapLook || 'warm'} onChange={(v) => setSettings({ mapLook: v })} dark={document.documentElement.dataset.theme === 'dark'} accent={theme.accent} />
+      <LookPicker value={settings.mapLook || 'warm'} onChange={(v) => setSettings({ mapLook: v })} dark={document.documentElement.dataset.theme === 'dark'} accent={mainColor(theme)} />
 
       <div className="sub-head">Favorite places</div>
       <FavRows onOpen={setFavKind} />
@@ -262,7 +280,7 @@ export function FavRows({ onOpen }) {
     <div className="list">
       {['gas', 'food', 'coffee'].map((k) => (
         <button key={k} type="button" className="row" onClick={() => onOpen(k)}>
-          <span className="ri"><Icon name={k === 'gas' ? 'gas' : k === 'food' ? 'burger' : 'coffee'} size={18} /></span>
+          <span className={`ri k-${k}`}><Icon name={k === 'gas' ? 'gas' : k === 'food' ? 'burger' : 'coffee'} size={18} /></span>
           <span className="rt">
             <b>{KIND_NAMES[k]}</b>
             <small>{(all[k] || []).length ? all[k].join(', ') : 'None yet'}</small>

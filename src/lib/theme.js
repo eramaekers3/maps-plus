@@ -13,6 +13,17 @@ export const ACCENTS = [
   { id: 'lilac', name: 'Lilac', hex: '#a98bff' },
   { id: 'sunflower', name: 'Sunflower', hex: '#ffcf5c' },
 ];
+// Color themes: a main color (route, Go) plus colors for the other buttons, and for gas, food
+// and coffee. "Single color" uses one accent for everything (pick it below the themes).
+export const PALETTES = [
+  { id: 'maps', name: 'Maps', c: { acc: '#3d8bff', c2: '#30c766', c3: '#ff9f0a', c4: '#b26bff', gas: '#ff9f0a', food: '#ff5a4e', coffee: '#b98a5e' } },
+  { id: 'sunset', name: 'Sunset', c: { acc: '#ff7452', c2: '#ffb53d', c3: '#ff5f9e', c4: '#8f7bff', gas: '#ffb53d', food: '#ff5f9e', coffee: '#c98a55' } },
+  { id: 'ocean', name: 'Ocean', c: { acc: '#2ab0ff', c2: '#2fd3b5', c3: '#7a86ff', c4: '#ffc94d', gas: '#ffc94d', food: '#ff7b7b', coffee: '#b8926a' } },
+  { id: 'forest', name: 'Forest', c: { acc: '#3fc77d', c2: '#e6b94a', c3: '#4fb3c8', c4: '#ff8a5c', gas: '#e6b94a', food: '#ff8a5c', coffee: '#b58b62' } },
+  { id: 'arcade', name: 'Arcade', c: { acc: '#9b7bff', c2: '#2fe0c6', c3: '#ff5fcf', c4: '#ffd84d', gas: '#ffd84d', food: '#ff5fcf', coffee: '#d9a066' } },
+  { id: 'single', name: 'Single color', c: null },
+];
+
 export const MODES = [
   { id: 'auto', name: 'Match phone' },
   { id: 'light', name: 'Light' },
@@ -20,7 +31,7 @@ export const MODES = [
 ];
 
 const KEY = 'mapsplus.theme';
-const DEFAULT = { mode: 'auto', accent: ACCENTS[0].hex };
+const DEFAULT = { mode: 'auto', accent: ACCENTS[0].hex, palette: 'maps' };
 let theme = (() => {
   try {
     return { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
@@ -53,7 +64,7 @@ export function setTheme(changes, { save = true } = {}) {
 /** Called after sign-in: use the look saved on the account, if there is one. */
 export function adoptAccountTheme(user) {
   const t = user && user.user_metadata && user.user_metadata.mapsTheme;
-  if (t && (t.mode !== theme.mode || t.accent !== theme.accent)) setTheme(t, { save: false });
+  if (t && (t.mode !== theme.mode || t.accent !== theme.accent || t.palette !== theme.palette)) setTheme(t, { save: false });
 }
 
 const toRgb = (hex) => {
@@ -77,17 +88,30 @@ export function useApplyTheme() {
       const dark = t.mode === 'dark' || (t.mode === 'auto' && mq.matches);
       const root = document.documentElement;
       root.dataset.theme = dark ? 'dark' : 'light';
-      const rgb = toRgb(/^#[0-9a-f]{6}$/i.test(t.accent) ? t.accent : DEFAULT.accent);
-      root.style.setProperty('--acc', toHex(rgb));
-      root.style.setProperty('--acc-edge', toHex(rgb.map((v) => v * 0.72)));
-      root.style.setProperty('--acc-ink', lum(rgb) > 0.4 ? toHex(rgb.map((v) => v * 0.17)) : '#ffffff');
-      // In light mode a pale accent needs a darker shade for text on the page.
-      root.style.setProperty('--acc-text', !dark && lum(rgb) > 0.35 ? toHex(rgb.map((v) => v * 0.62)) : toHex(rgb));
+      const accent = /^#[0-9a-f]{6}$/i.test(t.accent) ? t.accent : DEFAULT.accent;
+      const pal = (PALETTES.find((p) => p.id === (t.palette || DEFAULT.palette)) || PALETTES[0]).c;
+      const colors = pal || { acc: accent, c2: accent, c3: accent, c4: accent, gas: accent, food: accent, coffee: accent };
+      // Each color gets: itself, a darker edge (button lip), a readable ink on top of it, and
+      // a text shade that stays readable on the page.
+      for (const [name, hex] of Object.entries(colors)) {
+        const rgb = toRgb(hex);
+        root.style.setProperty(`--${name}`, toHex(rgb));
+        root.style.setProperty(`--${name}-edge`, toHex(rgb.map((v) => v * 0.72)));
+        root.style.setProperty(`--${name}-ink`, lum(rgb) > 0.4 ? toHex(rgb.map((v) => v * 0.17)) : '#ffffff');
+        // In light mode a pale color needs a darker shade for text on the page.
+        root.style.setProperty(`--${name}-text`, !dark && lum(rgb) > 0.35 ? toHex(rgb.map((v) => v * 0.62)) : toHex(rgb));
+      }
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.content = dark ? '#1d1d1b' : '#f6f1ea';
     };
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [t.mode, t.accent]);
+  }, [t.mode, t.accent, t.palette]);
+}
+
+/** The main color in use (route line, Go button). */
+export function mainColor(t) {
+  const p = PALETTES.find((x) => x.id === (t.palette || DEFAULT.palette));
+  return p && p.c ? p.c.acc : t.accent;
 }

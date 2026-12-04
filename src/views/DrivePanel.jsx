@@ -81,7 +81,7 @@ export function TurnCard({ upcoming }) {
       </div>
       {then && !mini && h < 8 && (
         <div className="tc-then">
-          Then <Icon name={maneuverIcon(then.maneuver)} size={15} /> <span>{then.street || then.msg}</span>
+          Then <span className="then-ic"><Icon name={maneuverIcon(then.maneuver)} size={15} /></span> <span>{then.street || then.msg}</span>
         </div>
       )}
       <div className="tc-list" ref={listRef} style={{ height: h }}>
@@ -143,12 +143,12 @@ export default function DrivePanel({ remaining, meters, dest, ahead, checking, l
       )}
       <div className="actions">
         {KINDS.map((k) => (
-          <button key={k.id} className="act" onClick={() => onQuick(k.id)}>
+          <button key={k.id} className={`act t-${k.id}`} onClick={() => onQuick(k.id)}>
             <Icon name={k.icon} size={22} />
             <span>{k.name}</span>
           </button>
         ))}
-        <button className="act" onClick={onStops}>
+        <button className="act t-c4" onClick={onStops}>
           <Icon name="settings" size={22} />
           <span>More</span>
         </button>

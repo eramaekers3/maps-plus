@@ -597,3 +597,62 @@ input[type='range'] { flex: 1; accent-color: var(--acc); height: 28px; }
 .mk-poi.on .pin.has-logo .pin-head { background: #fff; box-shadow: 0 0 0 3px var(--acc), 2px 3px 0 rgba(0, 0, 0, 0.25); }
 .pin.has-logo .pin-head { color: #ff9500; }
 .row .ri.logo-ri { width: 36px; height: 36px; padding: 0; align-self: center; }
+
+/* ---------- Color themes ----------
+   t-<name> gives an element its own color from the theme (see lib/theme.js). */
+.t-acc { --t: var(--acc); --t-text: var(--acc-text); --t-edge: var(--acc-edge); --t-ink: var(--acc-ink); }
+.t-c2 { --t: var(--c2); --t-text: var(--c2-text); --t-edge: var(--c2-edge); --t-ink: var(--c2-ink); }
+.t-c3 { --t: var(--c3); --t-text: var(--c3-text); --t-edge: var(--c3-edge); --t-ink: var(--c3-ink); }
+.t-c4 { --t: var(--c4); --t-text: var(--c4-text); --t-edge: var(--c4-edge); --t-ink: var(--c4-ink); }
+.t-gas, .k-gas { --t: var(--gas); --t-text: var(--gas-text); --t-edge: var(--gas-edge); --t-ink: var(--gas-ink); }
+.t-food, .k-food { --t: var(--food); --t-text: var(--food-text); --t-edge: var(--food-edge); --t-ink: var(--food-ink); }
+.t-coffee, .k-coffee { --t: var(--coffee); --t-text: var(--coffee-text); --t-edge: var(--coffee-edge); --t-ink: var(--coffee-ink); }
+.t-fav { --t: #ff4f7b; --t-text: #ff4f7b; --t-edge: #b8325a; --t-ink: #fff; }
+
+/* Action buttons: tinted with their own color. */
+.act[class*='t-']:not(.primary) { color: var(--t-text); background: color-mix(in srgb, var(--t) 16%, var(--raised)); box-shadow: 0 3px 0 color-mix(in srgb, var(--t) 35%, var(--ghost-lip)); }
+.act[class*='t-']:not(.primary):active { box-shadow: 0 1px 0 color-mix(in srgb, var(--t) 35%, var(--ghost-lip)); }
+/* Gas / food / coffee pickers: each lights up in its own color. */
+.kind[class*='k-'] .ke { color: var(--t-text); }
+.kind[class*='k-'].on { background: var(--t); color: var(--t-ink); box-shadow: 0 3px 0 var(--t-edge); }
+.kind[class*='k-'].on .ke { color: inherit; }
+/* Round icons in lists and favorites. */
+.row .ri.tint, .row .ri[class*='k-'] { color: var(--t-text); background: color-mix(in srgb, var(--t) 16%, var(--raised)); }
+.fav[class*='t-'] .disc { color: var(--t-text); background: color-mix(in srgb, var(--t) 16%, var(--raised)); }
+.fav.add .disc { color: var(--muted); background: var(--raised); }
+/* Map buttons, each its own color. */
+.fab-group button[class*='t-'] { color: var(--t-text); }
+.fab-group button.on { color: var(--acc-text); }
+/* Map pins for stops. */
+.mk-poi.k-gas .pin-head { background: var(--gas); color: var(--gas-ink); }
+.mk-poi.k-food .pin-head { background: var(--food); color: var(--food-ink); }
+.mk-poi.k-coffee .pin-head { background: var(--coffee); color: var(--coffee-ink); }
+.mk-poi .pin.has-logo .pin-head { background: #fff; }
+.mk-poi.k-gas .pin.has-logo .pin-head { color: var(--gas); }
+.mk-poi.k-food .pin.has-logo .pin-head { color: var(--food); }
+.mk-poi.k-coffee .pin.has-logo .pin-head { color: var(--coffee); }
+/* Weather icons in natural colors. */
+.wx-sun { color: #ffbf2e; }
+.wx-partly { color: #f5b84a; }
+.wx-rain { color: #4aa3ff; }
+.wx-snow { color: #8fd6ff; }
+.wx-storm { color: #b48cff; }
+.wx-fog, .wx-cloud { color: var(--muted); }
+/* Best-time bars: other times in the theme's third color. */
+.bt .bar { background: color-mix(in srgb, var(--c3) 28%, var(--raised)); color: var(--ink); }
+.bt.best .bar { background: var(--acc); color: var(--acc-ink); }
+/* Turn card: "then" arrow in the second color. */
+.tc-then .then-ic { color: var(--c2-text); display: inline-flex; }
+.tc-then .icon { color: inherit; }
+/* Brand chip plus. */
+.brand-chip b { color: var(--c2-text); }
+
+/* Theme picker */
+.palette-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.palette { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 6px 10px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 800; font-size: 13.5px; transition: border-color 0.2s, transform 0.15s var(--spring); }
+.palette.on { border-color: var(--acc); box-shadow: 3px 4px 0 var(--shade); }
+.palette:active { transform: scale(0.96); }
+.palette .dots { display: flex; }
+.palette .dots i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--surface); margin-left: -5px; }
+.palette .dots i:first-child { margin-left: 0; }
+.sheet-body > *, .card-body > * { flex-shrink: 0; }
