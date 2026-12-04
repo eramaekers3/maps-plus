@@ -541,3 +541,4 @@ input[type='range'] { flex: 1; accent-color: var(--acc); height: 28px; }
 .look.on .look-prev { border-color: var(--acc); box-shadow: 3px 4px 0 var(--shade); }
 .look:active .look-prev { transform: scale(0.97); }
 .look.on span { color: var(--acc-text); }
+.turn-card.mini .tc-list { display: none; }
