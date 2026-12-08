@@ -208,3 +208,32 @@ export function turns(route) {
   });
   return out;
 }
+
+/** The spot `meters` along the route: { point [lon, lat], index (segment start), t (0..1) }. */
+export function at(r, meters, hint = -1) {
+  const c = r.cum;
+  const pts = r.points;
+  const last = pts.length - 1;
+  if (meters <= 0) return { point: pts[0], index: 0, t: 0 };
+  if (meters >= c[last]) return { point: pts[last], index: Math.max(0, last - 1), t: 1 };
+  let i;
+  if (hint >= 0 && hint < last && c[hint] <= meters) {
+    // Usually a step or two past last frame's segment.
+    i = hint;
+    while (i < last - 1 && c[i + 1] < meters) i++;
+  } else {
+    let lo = 0;
+    let hi = last;
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (c[mid] <= meters) lo = mid;
+      else hi = mid;
+    }
+    i = lo;
+  }
+  const span = c[i + 1] - c[i];
+  const t = span > 0 ? Math.min(1, Math.max(0, (meters - c[i]) / span)) : 0;
+  const a = pts[i];
+  const b = pts[i + 1];
+  return { point: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], index: i, t };
+}

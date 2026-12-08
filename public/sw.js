@@ -52,3 +52,14 @@ self.addEventListener('fetch', (e) => {
     )
   );
 });
+
+// Tapping a turn banner brings maps+ back to the front.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const c = list[0];
+      return c ? c.focus() : self.clients.openWindow('/');
+    })
+  );
+});

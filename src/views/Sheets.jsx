@@ -5,6 +5,7 @@ import { useStore, setSettings, signIn, signOut } from '../store.js';
 import { toast } from '../components/toast.js';
 import { LOOKS, PALETTES } from '../map/mapStyle.js';
 import { BRANDS } from '../lib/brands.js';
+import { askBanners, banner } from '../lib/alerts.js';
 import { Icon, Logo } from '../components/ui.jsx';
 
 export function SettingsSheet({ onClose }) {
@@ -124,6 +125,19 @@ export function SettingsSheet({ onClose }) {
           onChange={(v) => setSettings({ sound: v })}
         />
       </Field>
+      <Toggle
+        title="Turn banners"
+        sub="Each turn also pops up as a notification (2 mi, 1 mi, ½ mi on the highway; 1,000 ft and 300 ft in town; and at the turn)"
+        checked={!!settings.banners}
+        onChange={async (v) => {
+          if (!v) return setSettings({ banners: false });
+          const res = await askBanners();
+          if (res === 'granted') {
+            setSettings({ banners: true });
+            banner('Turn banners are on', 'Each turn shows up here as it comes up.', 'test');
+          } else toast(res === 'unsupported' ? 'Banners need maps+ on your Home Screen, opened from there.' : 'Notifications are off for maps+. Turn them on in iPhone Settings → Notifications → maps+.');
+        }}
+      />
       <Field label="While driving, check traffic and weather every">
         <Seg
           small

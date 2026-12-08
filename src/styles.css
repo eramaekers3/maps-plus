@@ -656,3 +656,50 @@ input[type='range'] { flex: 1; accent-color: var(--acc); height: 28px; }
 .palette .dots i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--surface); margin-left: -5px; }
 .palette .dots i:first-child { margin-left: 0; }
 .sheet-body > *, .card-body > * { flex-shrink: 0; }
+
+/* ---------- Stops map: every option, favorites in their own color ---------- */
+:root { --fav: #ff2d55; }
+.mk-poi.fav .pin-head, .mk-poi.fav .pin.has-logo .pin-head { background: var(--fav); color: #fff; border-color: #fff; }
+.mk-poi.fav .pin.has-logo .pin-head { background: #fff; color: var(--fav); border: 3px solid var(--fav); }
+.pin-fav { position: absolute; left: 22px; top: -6px; width: 18px; height: 18px; border-radius: 50%; background: var(--fav); color: #fff; display: grid; place-items: center; border: 2px solid #fff; box-shadow: 1px 2px 0 rgba(0, 0, 0, 0.2); }
+.pin-fav svg { display: block; }
+.mk.on { z-index: 5; }
+.mk.fav { z-index: 3; }
+.mk-poi.on .pin-head { transform: rotate(-45deg) scale(1.2); }
+.pin-label.price { top: 5px; padding: 2px 7px; border-radius: 999px; background: var(--surface); border: 1.5px solid var(--line); text-shadow: none; font-size: 12.5px; box-shadow: 1px 2px 0 var(--shade); }
+.mk.cheap .pin-label.price { background: var(--good); border-color: transparent; color: #fff; }
+.mk.fav .pin-label.price { border-color: var(--fav); }
+.mk.on .pin-label { font-size: 13.5px; }
+
+.row.is-fav .ri.logo-ri { box-shadow: 0 0 0 2.5px var(--fav); }
+
+/* The card for a place you tapped. */
+.poi-card { display: flex; flex-direction: column; gap: 10px; }
+.poi-card-head { display: flex; align-items: center; gap: 10px; }
+.poi-card-head .grow { min-width: 0; }
+.poi-card-head b { display: block; font-size: 17px; line-height: 1.2; }
+.poi-card-head small { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poi-card-head .ri { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.poi-price { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.poi-price b { font: 800 28px/1 var(--display); letter-spacing: -0.03em; }
+.poi-price span { color: var(--muted); font-size: 13px; }
+.poi-price em { font-style: normal; font-weight: 700; color: var(--ink); }
+.poi-price em.good { color: var(--good); }
+.poi-facts { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13.5px; font-weight: 700; color: var(--muted); }
+.poi-facts span { display: inline-flex; align-items: center; gap: 5px; }
+.poi-card .actions { margin: 0; }
+
+/* Filters: detour, distance, company. */
+.filters { display: flex; flex-direction: column; gap: 8px; }
+.filter-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.filter-row .fl { flex: none; width: 66px; font-size: 12.5px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.filter-row .chips.scroll { margin: 0 -16px 0 0; padding: 2px 16px 2px 0; flex: 1; min-width: 0; }
+.filter-row .chip { padding: 6px 11px; font-size: 13.5px; }
+.co-chip { padding-left: 6px !important; gap: 6px; }
+.co-chip .logo-tile { border-radius: 6px; }
+.co-chip small { font-size: 11.5px; opacity: 0.65; font-weight: 800; }
+.chip.fav-filter .icon { color: var(--fav); }
+.chip.fav-filter.on { background: var(--fav); color: #fff; }
+.chip.fav-filter.on .icon { color: #fff; }
+.filter-sum { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--muted); }
+.filter-sum .link { border: 0; background: none; color: var(--acc-text); font-weight: 800; font-size: 13px; padding: 4px 0; }

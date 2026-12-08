@@ -20,6 +20,7 @@ const DEFAULT = {
     favBrands: { gas: [], food: [], coffee: [] }, // favorite places, ranked first
     mapLook: 'warm', // map colors: warm | classic | graphite | original
     sound: 'chime', // turn alerts: chime (mixes with music) | voice | off
+    banners: false, // turn banners on screen (needs notification permission)
   },
 };
 

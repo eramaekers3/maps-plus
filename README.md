@@ -10,7 +10,15 @@ open it on iPhone and Share → Add to Home Screen.
   drive through ice, heavy snow or storms are weighed against faster ones.
 - **Stops when you want them.** Gas, fast food or coffee "in 45 minutes", or gas based on how
   much fuel is left, ranked by when you'll reach them and the time each detour adds.
-- **Drive mode.** Next turn, ETA, voice, and checks every few minutes for a faster route or bad
+- **Every option on the map.** Gas, fast food or coffee along the way all show on the map, gas
+  with its price; tap one for price, timing, detour and buttons to add it as a stop, go straight
+  there or open Apple Maps. Favorites are pink with a heart. Filter by detour, miles ahead and
+  company.
+- **Drive mode.** The dot rides the route line at your speed between GPS fixes (no surging), with
+  the camera turning with the road. Turn alerts are checked ten times a second against where you
+  are right now: 2 mi / 1 mi / ½ mi on the highway, ½ mi / 1,000 ft on faster streets,
+  1,000 ft / 300 ft in town, and one timed to land at the turn. Chimes (over your music) or
+  voice, plus optional notification banners. Checks every few minutes for a faster route or bad
   weather ahead, with a one-tap switch.
 - **Saved trips and places** (Home, Work, favorites), synced through the Lifestyle+ Supabase
   project with the same login (`maps_` tables, see `supabase/schema.sql`).

@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { loadStyle } from './mapStyle.js';
-import { bounds, project } from '../lib/geo.js';
+import { bounds } from '../lib/geo.js';
 import { createMotion } from './motion.js';
 import { iconSVG } from '../lib/icons.js';
 
@@ -23,12 +23,8 @@ function trafficData(route) {
       .map((t) => ({ type: 'Feature', properties: { mag: t.cat === 'ROAD_CLOSURE' ? 4 : t.mag || 1 }, geometry: { type: 'LineString', coordinates: route.points.slice(t.from, t.to + 1) } })),
   };
 }
-const doneData = (route, upto) =>
-  route && upto > 0
-    ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route.points.slice(0, upto + 1) } }
-    : { type: 'FeatureCollection', features: [] };
 
-const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, routes = [], active = 0, onPickRoute, markers = [], user, progress = 0, follow = false, followInset = 200, followZoom = 16, followBearing, snap = null, onLongPress, onTap, onMove, onDragStart, children }, ref) {
+const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, routes = [], active = 0, onPickRoute, markers = [], user, follow = false, followInset = 200, followZoom = 16, followBearing, snap = null, onLongPress, onTap, onMove, onDragStart, children }, ref) {
   const el = useRef(null);
   const map = useRef(null);
   const [styleTick, setStyleTick] = useState(0);
@@ -58,6 +54,14 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
     center() {
       const c = map.current && map.current.getCenter();
       return c ? { lat: c.lat, lon: c.lng } : null;
+    },
+    /** While driving on the route: where you are right now along it (m), predicted. */
+    along() {
+      const mo = motion.current;
+      return mo.onRoute ? mo.predictAlong() : null;
+    },
+    speed() {
+      return motion.current.speed;
     },
   }));
 
@@ -120,6 +124,7 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
         ['touchend', 'touchmove', 'touchcancel', 'movestart'].forEach((ev) => m.on(ev, () => clearTimeout(timer)));
         m.on('contextmenu', (e) => live.current.onLongPress && live.current.onLongPress({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
         map.current = m;
+        if (import.meta.env.DEV) window.__map = m;
       })
       .catch(() => setFailed(true));
     return () => {
@@ -145,10 +150,19 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
   useEffect(() => {
     const m = map.current;
     if (!m || !styleTick) return;
+    // A style swap (light/dark at sunset, a new map look) can be mid-load here; the next
+    // style.load bumps styleTick and this runs again, so just wait for it.
+    try {
+      drawRoutes(m);
+    } catch {
+      /* style still loading */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [styleTick, routes, active, accent, dark, snap]);
+  function drawRoutes(m) {
     if (!m.getSource('routes')) {
       m.addSource('routes', { type: 'geojson', data: routeData([], 0), lineMetrics: true });
       m.addSource('traffic', { type: 'geojson', data: trafficData(null) });
-      m.addSource('done', { type: 'geojson', data: doneData(null) });
       const before = m.getStyle().layers.find((l) => l.type === 'symbol' && /label|name|place/.test(l.id));
       const b = before && before.id;
       const round = { 'line-cap': 'round', 'line-join': 'round' };
@@ -157,11 +171,10 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
       m.addLayer({ id: 'route-casing', type: 'line', source: 'routes', filter: ['==', ['get', 'active'], 1], layout: round, paint: { 'line-color': '#0a3d8c', 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 8, 14, 15] } }, b);
       m.addLayer({ id: 'route-line', type: 'line', source: 'routes', filter: ['==', ['get', 'active'], 1], layout: round, paint: { 'line-color': accent, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 5, 14, 10] } }, b);
       m.addLayer({ id: 'traffic-line', type: 'line', source: 'traffic', layout: round, paint: { 'line-color': TRAFFIC, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 5, 14, 10], 'line-opacity-transition': { duration: 400 } } }, b);
-      m.addLayer({ id: 'done-line', type: 'line', source: 'done', layout: round, paint: { 'line-color': dark ? '#5c6270' : '#9aa3ad', 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 5, 14, 10] } }, b);
     }
-    m.getSource('done').setData(doneData(routes[active], progress));
-    // A brand-new set of routes draws itself from start to end; switching between them
-    // or moving along one just updates.
+    // A brand-new set of routes draws itself from start to end; switching between them just
+    // updates. (Driving along one changes nothing here: the frame loop colors the part behind
+    // you, so the route isn't rebuilt every second.)
     // (No draw-in while driving: the line's colors are being split at your position.)
     const fresh = routes !== drawn.current.routes && routes.length > 0 && !snap;
     drawn.current.routes = routes;
@@ -189,7 +202,8 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
     }
     m.setPaintProperty('route-line', 'line-color', accent);
     m.setPaintProperty('route-casing', 'line-color', shade(accent, 0.55));
-  }, [styleTick, routes, active, accent, progress, dark, snap]);
+    snapRef.current.frac = -1; // re-apply the driven-part coloring on the fresh layer
+  }
 
   // HTML markers.
   const mk = useRef(new Map());
@@ -222,6 +236,8 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
         }
       }
       entry.node.classList.toggle('on', !!d.active);
+      entry.node.classList.toggle('fav', !!d.fav);
+      entry.node.classList.toggle('cheap', !!d.cheap);
     }
     for (const [id, entry] of mk.current) {
       if (!seen.has(id)) {
@@ -256,6 +272,7 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
   useEffect(() => {
     const sr = snapRef.current;
     sr.route = snap;
+    motion.current.setRoute(snap);
     sr.hint = -1;
     sr.frac = -1;
     sr.trafficKey = '';
@@ -303,37 +320,37 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
       const mo = motion.current;
       if (!m || !mo.fix) return;
       const moved = mo.step();
-      // Lock onto the route when we're on it, so the dot rides the line.
-      let at = mo.disp;
+      // On the route, the dot rides the line (motion.js keeps it there); color the part behind
+      // you gray right at the dot, and drop traffic colors you've passed.
+      const at = mo.disp;
       const sr = snapRef.current;
-      if (sr.route && sr.merc && mo.disp) {
-        const pr = project(sr.route, [mo.disp.lon, mo.disp.lat], sr.hint);
-        if (pr.meters < 40) {
-          sr.hint = pr.index;
-          at = { lat: pr.point[1], lon: pr.point[0] };
-          const total = sr.merc[sr.merc.length - 1] || 1;
-          const f = (sr.merc[pr.index] + ((sr.merc[pr.index + 1] ?? sr.merc[pr.index]) - sr.merc[pr.index]) * pr.t) / total;
-          if (Math.abs(f - sr.frac) > 2e-6 && m.getLayer('route-line')) {
-            sr.frac = f;
-            const c = colorsRef.current;
-            m.setPaintProperty('route-line', 'line-gradient', ['step', ['line-progress'], c.done, Math.min(0.999999, Math.max(1e-6, f)), c.accent]);
-            // Traffic colors behind you disappear right at the dot too.
-            const segs = sr.route.traffic.filter((t) => t.to > pr.index && (t.mag > 0 || t.cat === 'JAM' || t.cat === 'ROAD_CLOSURE'));
-            const inside = segs.some((t) => t.from <= pr.index);
-            const key = `${segs.length}:${inside ? f.toFixed(6) : ''}`;
-            if (key !== sr.trafficKey && m.getSource('traffic')) {
-              sr.trafficKey = key;
-              m.getSource('traffic').setData({
-                type: 'FeatureCollection',
-                features: segs.map((t) => ({
-                  type: 'Feature',
-                  properties: { mag: t.cat === 'ROAD_CLOSURE' ? 4 : t.mag || 1 },
-                  geometry: { type: 'LineString', coordinates: t.from <= pr.index ? [pr.point, ...sr.route.points.slice(pr.index + 1, t.to + 1)] : sr.route.points.slice(t.from, t.to + 1) },
-                })),
-              });
-            }
+      if (sr.route && sr.merc && mo.onRoute && mo.seg >= 0) try {
+        const i = mo.seg;
+        const total = sr.merc[sr.merc.length - 1] || 1;
+        const f = (sr.merc[i] + ((sr.merc[i + 1] ?? sr.merc[i]) - sr.merc[i]) * mo.t) / total;
+        if (Math.abs(f - sr.frac) > 1e-6 && m.getLayer('route-line')) {
+          sr.frac = f;
+          const c = colorsRef.current;
+          m.setPaintProperty('route-line', 'line-gradient', ['step', ['line-progress'], c.done, Math.min(0.999999, Math.max(1e-6, f)), c.accent]);
+          const segs = sr.route.traffic.filter((t) => t.to > i && (t.mag > 0 || t.cat === 'JAM' || t.cat === 'ROAD_CLOSURE'));
+          const inside = segs.some((t) => t.from <= i);
+          // Inside a slowdown, redraw its start at the dot a few times a second (not every frame).
+          const key = `${segs.length}:${inside ? `${i}:${Math.floor(performance.now() / 200)}` : ''}`;
+          if (key !== sr.trafficKey && m.getSource('traffic')) {
+            sr.trafficKey = key;
+            const pt = [at.lon, at.lat];
+            m.getSource('traffic').setData({
+              type: 'FeatureCollection',
+              features: segs.map((t) => ({
+                type: 'Feature',
+                properties: { mag: t.cat === 'ROAD_CLOSURE' ? 4 : t.mag || 1 },
+                geometry: { type: 'LineString', coordinates: t.from <= i ? [pt, ...sr.route.points.slice(i + 1, t.to + 1)] : sr.route.points.slice(t.from, t.to + 1) },
+              })),
+            });
           }
         }
+      } catch {
+        sr.frac = -1; // style reloading: try again next frame
       }
       if (!me.current) {
         const node = document.createElement('div');
@@ -404,5 +421,7 @@ function markerHTML(d) {
   const inner = d.glyph ? esc(d.glyph) : iconSVG(d.icon || 'dot', d.icon && d.icon !== 'dot' ? 16 : 14, 2.2);
   // A chain's logo sits on top of its icon; if the logo can't load, the icon shows through.
   const logo = d.logo ? `<img class="pin-logo" src="${esc(d.logo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" onload="if(this.naturalWidth<=16)this.remove()">` : '';
-  return `<span class="pin${d.logo ? ' has-logo' : ''}"><span class="pin-head"><span>${inner}${logo}</span></span>${d.label ? `<span class="pin-label">${esc(d.label)}</span>` : ''}</span>`;
+  // Favorites wear a heart badge (and their own color, see .mk.fav in styles.css).
+  const heart = d.fav ? `<span class="pin-fav">${iconSVG('heartOn', 10, 2)}</span>` : '';
+  return `<span class="pin${d.logo ? ' has-logo' : ''}"><span class="pin-head"><span>${inner}${logo}</span></span>${heart}${d.label ? `<span class="pin-label${d.labelClass ? ` ${esc(d.labelClass)}` : ''}">${esc(d.label)}</span>` : ''}</span>`;
 }

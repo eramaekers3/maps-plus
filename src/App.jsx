@@ -5,7 +5,7 @@ import { Icon, Toast } from './components/ui.jsx';
 import { toast } from './components/toast.js';
 import { HomePanel, SearchPanel, PlacePanel } from './views/HomePanel.jsx';
 import PlanPanel from './views/PlanPanel.jsx';
-import StopsPanel, { KINDS } from './views/StopsPanel.jsx';
+import StopsPanel, { KINDS, filterStops } from './views/StopsPanel.jsx';
 import DrivePanel, { TurnCard, Suggestion } from './views/DrivePanel.jsx';
 import { SettingsSheet, SaveTripSheet, LookSheet, FavPicker } from './views/Sheets.jsx';
 import { useApplyTheme, useThemePrefs, mainColor } from './lib/theme.js';
@@ -16,8 +16,9 @@ import { logoFor } from './lib/brands.js';
 import { weatherAlong, worst, icon as wxIcon } from './lib/weather.js';
 import { describe, placeOf } from './lib/recommend.js';
 import { dist, project, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
-import { dur, clock, miles } from './lib/format.js';
-import { unlockSound, chime, speak } from './lib/sound.js';
+import { dur, clock } from './lib/format.js';
+import { unlockSound, chime, speak, keepSoundReady } from './lib/sound.js';
+import { tiersFor, spoken, short, banner, askBanners, bannersSupported } from './lib/alerts.js';
 
 let seq = 1;
 const kk = () => `s${seq++}`;
@@ -61,7 +62,8 @@ export default function App() {
         }
       },
       () => {},
-      { enableHighAccuracy: driving, maximumAge: driving ? 1000 : 10000, timeout: 20000 }
+      // Always precise (a coarse fix makes the dot wander); never reuse an old fix while driving.
+      { enableHighAccuracy: true, maximumAge: driving ? 0 : 3000, timeout: 20000 }
     );
     return () => navigator.geolocation.clearWatch(id);
   }, [driving]);
@@ -258,7 +260,7 @@ export default function App() {
   };
 
   /* ---------- Stops along the way ---------- */
-  const [stopsQ, setStopsQ] = useState({ kind: 'gas', mode: 'time', minutes: 45, within: 120, fuelUnit: 'miles', milesLeft: '', pct: '', searched: false });
+  const [stopsQ, setStopsQ] = useState({ kind: 'gas', mode: 'time', minutes: 45, within: 120, fuelUnit: 'miles', milesLeft: '', pct: '', searched: false, detourMax: null, aheadMi: null, brands: [], favOnly: false });
   const [pois, setPois] = useState([]);
   const [poiLoading, setPoiLoading] = useState(false);
   const [poiErr, setPoiErr] = useState('');
@@ -354,9 +356,11 @@ export default function App() {
           tankGallons: settings.tankGallons || 14,
           rangeMiles: settings.rangeMiles || 300,
         });
-        const scored = ranked.list;
+        // How far each place is from you along the route (from the start when planning).
+        const scored = ranked.list.map((p) => ({ ...p, aheadM: r.cum[p.idx] - baseD }));
         if (q.kind === 'gas' && priceRes.available === false && priceRes.capped) setPoiInfo((x) => [x, 'Gas prices are paused for now (free monthly limit). Stations are ranked by timing and detour.'].filter(Boolean).join(' '));
-        setPois(scored.slice(0, q.mode === 'within' ? 14 : 8));
+        // Every option goes on the map; the filters narrow it down without a new search.
+        setPois(scored);
         setPicked(null);
         setStopsQ((x) => (x.searched ? x : { ...x, searched: true }));
       } catch (e) {
@@ -372,6 +376,35 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panel, stopsQ.kind, stopsQ.mode, stopsQ.minutes, stopsQ.within, stopsQ.fuelUnit, stopsQ.milesLeft, stopsQ.pct, routes, active, settings.favBrands, settings.fuelType]);
 
+  useEffect(() => setStopsQ((q) => (q.brands && q.brands.length ? { ...q, brands: [] } : q)), [stopsQ.kind]);
+  const shownPois = useMemo(() => filterStops(pois, stopsQ, stopsQ.kind), [pois, stopsQ]);
+  // Picking a distance: show everything up to there (switching "Stop in…" to "Within…").
+  const pickAhead = (mi) => {
+    setStopsQ((q) => {
+      if (mi == null || q.mode !== 'time' || !r) return { ...q, aheadMi: mi };
+      const base = driving ? progRef.current : 0;
+      const i = indexAtMeters(r, r.cum[base] + mi * 1609.344);
+      const mins = Math.max(15, Math.ceil((r.times[i] - r.times[base]) / 60 / 15) * 15);
+      return { ...q, aheadMi: mi, mode: 'within', within: mins };
+    });
+  };
+  // Straight to a place you picked: while driving it becomes the new destination.
+  const goPoi = (p) => {
+    const dest = { name: p.brand && !p.name.includes(p.brand) ? `${p.brand} ${p.name}` : p.name, address: p.address, lat: p.lat, lon: p.lon };
+    setPicked(null);
+    if (driving) {
+      setPlan((cur) => ({ ...cur, stops: [ME(), { ...dest, key: kk() }] }));
+      toast(`Heading to ${dest.name}`);
+      setPanel('drive');
+      setDetent('peek');
+    } else startDirections(dest);
+  };
+  // While driving, looking at stops lets go of the camera so you can see them all; it picks
+  // you back up when you go back to driving.
+  useEffect(() => {
+    if (driving) setFollow(panel !== 'stops');
+  }, [panel, driving]);
+
   const addPoi = (p) => {
     const r = routes[active];
     let leg = r.legs.findIndex((l) => p.idx <= l.end);
@@ -383,6 +416,7 @@ export default function App() {
     });
     toast(`Added ${p.brand || p.name} as a stop`);
     setPois([]);
+    setPicked(null);
     setPanel(driving ? 'drive' : 'plan');
     setDetent(driving ? 'peek' : 'half');
   };
@@ -398,7 +432,6 @@ export default function App() {
   const soundRef = useRef(sound);
   soundRef.current = sound;
   const off = useRef(0);
-  const spoken = useRef('');
   const dismissed = useRef(0);
   const wake = useRef(null);
 
@@ -525,13 +558,12 @@ export default function App() {
       off.current = 0;
       if (n.index >= progRef.current - 3) {
         progRef.current = n.index;
-        alongRef.current = { along: n.along, time: n.time };
+        alongRef.current = { along: n.along, time: n.time, at: performance.now(), speed: pos.speed };
         setProgress(n.index);
         setSpot({ along: n.along, time: n.time });
       }
     }
     const idx = progRef.current;
-    const here = alongRef.current.along;
     // Reached a stop on the way.
     const stops = planRef.current.stops;
     if (stops.length > 2 && r.legs[0] && idx >= r.legs[0].end - 3 && dist([pos.lon, pos.lat], [stops[1].lon, stops[1].lat]) < 120) {
@@ -552,21 +584,98 @@ export default function App() {
       setPanel('home');
       return;
     }
-    // Voice: once at ~400 m and again just before the turn.
-    const step = r.turns.find((s) => s.offset > here + 8);
-    if (step) {
-      const to = step.offset - here;
-      const id = `${step.offset}`;
-      if (to < 60 && spoken.current !== `${id}n`) {
-        spoken.current = `${id}n`;
-        say(step.msg, 'now');
-      } else if (to < 420 && to > 150 && spoken.current !== `${id}f` && spoken.current !== `${id}n`) {
-        spoken.current = `${id}f`;
-        say(`In ${miles(to).replace('mi', 'miles').replace('ft', 'feet')}, ${step.msg}`, 'soon');
-      }
-    }
-     
   }, [pos, driving, r]);
+
+  // Turn alerts. Checked ten times a second against where you are right now (predicted between
+  // GPS fixes), so they go off on time instead of up to a second late. Distances scale with your
+  // speed (lib/alerts.js); the last one is timed to land as you reach the turn.
+  const bannersRef = useRef(false);
+  bannersRef.current = !!settings.banners;
+  const alertRef = useRef({ offset: null, tiers: [], done: new Set(), now: false, lastAt: 0, first: false });
+  useEffect(() => {
+    if (!driving) return;
+    alertRef.current = { offset: null, tiers: [], done: new Set(), now: false, lastAt: 0, first: false };
+    const fire = (text, kind, title, body) => {
+      say(text, kind);
+      if (bannersRef.current) banner(title, body);
+      alertRef.current.lastAt = performance.now();
+    };
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return;
+      keepSoundReady();
+      const route = routesRef.current[activeRef.current];
+      if (!route || !route.turns) return;
+      const m = mapRef.current;
+      let here = m && m.along();
+      let speed = m ? m.speed() : 0;
+      if (here == null) {
+        // Not locked onto the route yet: last fix, moved on at your speed.
+        const a = alongRef.current;
+        speed = posRef.current && posRef.current.speed > 0 ? posRef.current.speed : 0;
+        here = a.along + (a.at ? speed * Math.min(3, (performance.now() - a.at) / 1000) : 0);
+      }
+      const step = route.turns.find((s) => s.offset > here + 8);
+      if (!step) return;
+      const st = alertRef.current;
+      const to = step.offset - here;
+      const arrive = /ARRIVE/.test(step.maneuver || '');
+      const fresh = st.offset !== step.offset;
+      if (fresh) {
+        st.offset = step.offset;
+        st.now = false;
+        st.fired = false;
+      }
+      // Until this turn's first alert, follow your speed (you may be speeding up onto a highway).
+      const tiers = tiersFor(speed);
+      if (fresh || (!st.fired && tiers[0] !== st.tiers[0])) {
+        st.tiers = tiers;
+        // Distances you're already inside don't go off late.
+        st.done = new Set(tiers.filter((d) => to < d - 40));
+        // Turns close together: one heads-up once the last alert has had a moment.
+        st.first = st.done.size === tiers.length && to > 150;
+      }
+      const now = performance.now();
+      if (st.first && now - st.lastAt > 3500 && to > 120 && !st.now) {
+        st.first = false;
+        st.fired = true;
+        fire(arrive ? `Your destination is in ${spoken(to)}` : `In ${spoken(to)}, ${step.msg}`, 'soon', `In ${short(to)}`, arrive ? 'Your destination' : step.msg);
+        return;
+      }
+      const crossed = st.tiers.filter((d) => !st.done.has(d) && to <= d);
+      if (crossed.length) {
+        const d = Math.min(...crossed);
+        st.tiers.filter((x) => x >= d).forEach((x) => st.done.add(x));
+        st.first = false;
+        st.fired = true;
+        fire(arrive ? `Your destination is in ${spoken(d)}` : `In ${spoken(d)}, ${step.msg}`, 'soon', `In ${short(d)}`, arrive ? 'Your destination' : step.msg);
+        return;
+      }
+      // At the turn: early enough for the sound (or voice) to land as you get there.
+      const lead = soundRef.current === 'voice' ? 3 : 1.4;
+      if (!arrive && !st.now && to <= Math.max(25, speed * lead)) {
+        st.now = true;
+        st.first = false;
+        fire(step.msg, 'now', step.msg, step.street ? `Now · ${step.street}` : 'Now');
+      }
+    };
+    const t = setInterval(tick, 100);
+    return () => clearInterval(t);
+  }, [driving]);
+
+  const toggleBanners = async () => {
+    if (settings.banners) {
+      setSettings({ banners: false });
+      return toast('Turn banners off');
+    }
+    if (!bannersSupported()) return toast('Banners need maps+ on your Home Screen (Share → Add to Home Screen), then open it from there.');
+    const res = await askBanners();
+    if (res === 'granted') {
+      setSettings({ banners: true });
+      toast('Turn banners on');
+      banner('Turn banners are on', 'Each turn shows up here as it comes up.', 'test');
+    } else if (res === 'denied') toast('Notifications are off for maps+. Turn them on in iPhone Settings → Notifications → maps+.');
+    else toast('Banners weren’t turned on.');
+  };
 
   // Every few minutes: is there a faster way now, or bad weather ahead?
   const check = useCallback(async () => {
@@ -723,21 +832,49 @@ export default function App() {
     }
     if (panel === 'stops') {
       const icon = KINDS.find((k) => k.id === stopsQ.kind).icon;
-      pois.forEach((p, i) => out.push({ id: `poi${p.id || i}`, kind: `poi k-${stopsQ.kind}`, lat: p.lat, lon: p.lon, icon, logo: logoFor(p, 64), active: picked && picked.id === p.id, label: p.price != null ? `$${p.price.toFixed(2)}` : i < 3 ? p.brand || p.name : '', onClick: () => setPicked(p) }));
+      shownPois.forEach((p, i) =>
+        out.push({
+          id: `poi${p.id || i}`,
+          kind: `poi k-${stopsQ.kind}`,
+          lat: p.lat,
+          lon: p.lon,
+          icon,
+          logo: logoFor(p, 64),
+          fav: p.fav,
+          cheap: p.cheapest,
+          active: picked && picked.id === p.id,
+          label: p.price != null ? `$${p.price.toFixed(2)}` : i < 3 || (picked && picked.id === p.id) ? p.brand || p.name : '',
+          labelClass: p.price != null ? 'price' : '',
+          onClick: () => pickPoi(p),
+        })
+      );
     }
     if (panel === 'home') places.forEach((p) => out.push({ id: `fav${p.id}`, kind: 'fav', lat: p.lat, lon: p.lon, icon: p.kind === 'home' ? 'home' : p.kind === 'work' ? 'work' : 'heartOn', onClick: () => showPlace(p) }));
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panel, results, place, plan, weather, active, pois, picked, stopsQ.kind, places, driving]);
+  }, [panel, results, place, plan, weather, active, shownPois, picked, stopsQ.kind, places, driving]);
 
+  // Show every option (and you, while driving) when the list or the filters change.
+  const shownKey = shownPois.map((p) => p.id).join('|');
   useEffect(() => {
-    if (panel === 'stops' && pois.length && mapRef.current) mapRef.current.fit(pois.map((p) => [p.lon, p.lat]), pad());
+    if (panel !== 'stops' || !shownPois.length || !mapRef.current) return;
+    const pts = shownPois.map((p) => [p.lon, p.lat]);
+    if (driving && posRef.current) pts.push([posRef.current.lon, posRef.current.lat]);
+    mapRef.current.flat();
+    setTimeout(() => mapRef.current && mapRef.current.fit(pts, pad()), driving ? 350 : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pois]);
-  useEffect(() => {
-    if (picked && mapRef.current) mapRef.current.flyTo(picked, 15, pad());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [picked]);
+  }, [shownKey]);
+  const pickPoi = (p) => {
+    setPicked(p);
+    if (!p) return;
+    if (detent === 'peek') setDetent('half');
+    // Bring the card into view and the place to the middle of the map.
+    setTimeout(() => {
+      const body = document.querySelector('.card-sheet .card-body');
+      if (body) body.scrollTo({ top: 0, behavior: 'smooth' });
+      mapRef.current && mapRef.current.flyTo(p, 15, pad());
+    }, 30);
+  };
 
   const showRoutes = plan && ['plan', 'stops', 'drive'].includes(panel) ? routes : [];
   const idx = driving ? progress : 0;
@@ -857,7 +994,11 @@ export default function App() {
         q={stopsQ}
         setQ={setStopsQ}
         rangeMiles={settings.rangeMiles}
-        results={pois}
+        all={pois}
+        results={shownPois}
+        driving={driving}
+        onAhead={pickAhead}
+        onGo={goPoi}
         loading={poiLoading}
         error={poiErr}
         info={poiInfo}
@@ -875,10 +1016,11 @@ export default function App() {
           const all = { gas: [], food: [], coffee: [], ...(settings.favBrands || {}) };
           setSettings({ favBrands: { ...all, [stopsQ.kind]: (all[stopsQ.kind] || []).filter((f) => f !== name) } });
         }}
-        onPick={setPicked}
+        onPick={pickPoi}
         onAdd={addPoi}
         onClose={() => {
           setPois([]);
+          setPicked(null);
           setPanel(driving ? 'drive' : 'plan');
           setDetent(driving ? 'peek' : 'half');
         }}
@@ -894,6 +1036,8 @@ export default function App() {
         checking={checking}
         lastCheck={lastCheck}
         sound={sound}
+        banners={!!settings.banners}
+        onBanners={toggleBanners}
         onSound={() => {
           const next = sound === 'chime' ? 'voice' : sound === 'voice' ? 'off' : 'chime';
           setSettings({ sound: next });
@@ -965,7 +1109,15 @@ export default function App() {
           maps<b>+</b>
         </div>
       )}
-      {driving && <TurnCard upcoming={upcoming} />}
+      {driving && (
+        <TurnCard
+          upcoming={upcoming}
+          liveShift={() => {
+            const a = mapRef.current && mapRef.current.along();
+            return a == null ? 0 : a - here.along;
+          }}
+        />
+      )}
 
       <div className={`fab-stack${driving ? ' drive-fabs' : ''}`}>
         <div className="fab-group glass">

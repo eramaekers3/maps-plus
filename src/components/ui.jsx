@@ -47,6 +47,7 @@ const P = {
   uturn: <path d="M8 20.5V9a4.5 4.5 0 0 1 9 0v4M13 9.5l4 4 4-4" />,
   roundabout: <><circle cx="12" cy="9" r="4" /><path d="M12 13v7.5M16 9h4.5M18 6.5 20.5 9 18 11.5" /></>,
   flag: <path d="M5.5 21V4M5.5 4.5h11l-2 4 2 4h-11" />,
+  bell: <><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14Z" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></>,
 };
 export function Icon({ name, size = 20 }) {
   if (has(name)) return <svg className="icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PATHS[name] }} />;

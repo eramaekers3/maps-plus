@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon, maneuverIcon } from '../components/ui.jsx';
 import { clock, dur, miles } from '../lib/format.js';
 import { KINDS } from './StopsPanel.jsx';
@@ -11,7 +11,7 @@ import { KINDS } from './StopsPanel.jsx';
 const SOON = 1600; // meters: grow the card from here
 const MUST = 400; // meters: always show the full card this close to a turn
 
-export function TurnCard({ upcoming }) {
+export function TurnCard({ upcoming: given, liveShift }) {
   const [open, setOpen] = useState(false);
   const [override, setOverride] = useState(null); // { offset, mini } your choice for this turn
   const [pull, setPullState] = useState(null); // px while dragging
@@ -23,6 +23,14 @@ export function TurnCard({ upcoming }) {
   const drag = useRef(null);
   const listRef = useRef(null);
   const maxRef = useRef(300);
+  // Count the distance down smoothly between GPS fixes (how far you've gone since the last one).
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((x) => x + 1), 250);
+    return () => clearInterval(t);
+  }, []);
+  const moved = liveShift ? Math.max(0, liveShift() || 0) : 0;
+  const upcoming = moved ? given.map((t) => ({ ...t, metersTo: t.metersTo - moved })).filter((t) => t.metersTo > 0) : given;
   if (!upcoming.length) return null;
   const next = upcoming[0];
   const then = upcoming[1];
@@ -121,7 +129,7 @@ export function Suggestion({ s, onAccept, onDismiss }) {
   );
 }
 
-export default function DrivePanel({ remaining, meters, dest, ahead, checking, lastCheck, sound, onSound, onEnd, onQuick, onStops, onApple }) {
+export default function DrivePanel({ remaining, meters, dest, ahead, checking, lastCheck, sound, onSound, banners, onBanners, onEnd, onQuick, onStops, onApple }) {
   const eta = Date.now() + remaining * 1000;
   return (
     <div className="panel">
@@ -165,7 +173,14 @@ export default function DrivePanel({ remaining, meters, dest, ahead, checking, l
           <span className="ri"><Icon name={sound === 'off' ? 'mute' : 'volume'} size={18} /></span>
           <span className="rt">
             <b>Turn alerts: {sound === 'chime' ? 'Chimes' : sound === 'voice' ? 'Voice' : 'Off'}</b>
-            <small>{sound === 'chime' ? 'Soft tones that play over your music' : sound === 'voice' ? 'Spoken, but pauses your music while talking' : 'Silent, watch the banner'}</small>
+            <small>{sound === 'chime' ? 'Soft tones over your music, more often on the highway' : sound === 'voice' ? 'Spoken, but pauses your music while talking' : 'Silent, watch the turn card'}</small>
+          </span>
+        </button>
+        <button className="row" onClick={onBanners}>
+          <span className="ri"><Icon name="bell" size={18} /></span>
+          <span className="rt">
+            <b>Turn banners: {banners ? 'On' : 'Off'}</b>
+            <small>{banners ? 'Each turn also pops up as a notification' : 'Show each turn as a notification too'}</small>
           </span>
         </button>
         <button className="row" onClick={onApple}>

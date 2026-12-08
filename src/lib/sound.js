@@ -46,6 +46,12 @@ function tone(freq, at, len, vol = 0.22) {
   o.stop(at + len + 0.02);
 }
 
+/** While driving: keep the sound ready so an alert plays the instant it's due (iPhone suspends
+ * idle audio, and waking it takes a moment). Cheap to call often. */
+export function keepSoundReady() {
+  if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
+}
+
 /**
  *   'soon'    turn coming up (two soft rising notes)
  *   'now'     turn here (one clear note)
@@ -56,7 +62,7 @@ export function chime(kind = 'soon') {
   if (!ctx) return;
   ambient();
   if (ctx.state === 'suspended') ctx.resume();
-  const t = ctx.currentTime + 0.02;
+  const t = ctx.currentTime + 0.005;
   if (kind === 'now') tone(1046.5, t, 0.35);
   else if (kind === 'alert') [784, 988, 1175].forEach((f, i) => tone(f, t + i * 0.13, 0.3, 0.2));
   else if (kind === 'arrive') [784, 1046.5, 1318.5].forEach((f, i) => tone(f, t + i * 0.16, 0.45, 0.2));

@@ -47,3 +47,14 @@ export function logoFor(p, size = 64) {
   const d = domainFor(p);
   return d ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=${size}` : null;
 }
+
+/** The company a place belongs to, for filtering: a known chain if we spot one, else its name. */
+export function brandOf(p, kind) {
+  const hay = `${p.brand || ''} ${p.name || ''}`.toLowerCase();
+  const lists = kind && BRANDS[kind] ? [BRANDS[kind]] : Object.values(BRANDS);
+  let best = null;
+  for (const list of lists) for (const b of list) if (hay.includes(b.toLowerCase()) && (!best || b.length > best.length)) best = b;
+  if (best) return best;
+  const own = (p.brand || '').trim();
+  return own || (p.name || 'Other').trim();
+}
