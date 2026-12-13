@@ -11,9 +11,13 @@ const FUELS = new Set(['REGULAR_UNLEADED', 'MIDGRADE', 'PREMIUM', 'DIESEL']);
 
 // Hard cap, kept in the database: at most 30 lookups a day and 950 a month, inside Google's
 // 1,000 free. Checked before every Google request; if the check can't be made, no request.
+// The counter only runs for the server's secret key (Vercel env var SUPABASE_SECRET_KEY, server
+// only, never in the app bundle), so nobody else can use up the day's lookups. Without it the
+// check fails and maps+ just skips prices.
 const SB_URL = process.env.VITE_SUPABASE_URL || 'https://mlgvblqoasfkkiymxosy.supabase.co';
-const SB_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_tSLnZAA1ch7UdaFvsfhcGQ_i1a8mJnv';
+const SB_KEY = process.env.SUPABASE_SECRET_KEY;
 async function takeOne() {
+  if (!SB_KEY) return false;
   try {
     const r = await fetch(`${SB_URL}/rest/v1/rpc/maps_take_price_call`, {
       method: 'POST',
