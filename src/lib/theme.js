@@ -1,7 +1,8 @@
-// Your look: light / dark / follow the phone, and an accent color (also the route color).
+// Your look: Mist, Glow or Classic, light or dark, colors (the main one is also the route color), font and layout.
 // Saved on this phone right away and on your account, so it follows you to other devices.
 import { useEffect, useSyncExternalStore } from 'react';
 import { supabase } from '../supabase.js';
+import { LOOK_DEFAULTS, applyLook, lookById, readable } from './looks.js';
 
 export const ACCENTS = [
   { id: 'route', name: 'Route blue', hex: '#4a9dff' },
@@ -31,7 +32,8 @@ export const MODES = [
 ];
 
 const KEY = 'mapsplus.theme';
-const DEFAULT = { mode: 'auto', accent: ACCENTS[0].hex, palette: 'maps' };
+// Also: the home card's order and hidden sections (see homeLayout.js).
+const DEFAULT = { mode: 'auto', accent: ACCENTS[0].hex, palette: 'maps', ...LOOK_DEFAULTS };
 let theme = (() => {
   try {
     return { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
@@ -64,7 +66,7 @@ export function setTheme(changes, { save = true } = {}) {
 /** Called after sign-in: use the look saved on the account, if there is one. */
 export function adoptAccountTheme(user) {
   const t = user && user.user_metadata && user.user_metadata.mapsTheme;
-  if (t && (t.mode !== theme.mode || t.accent !== theme.accent || t.palette !== theme.palette)) setTheme(t, { save: false });
+  if (t && Object.keys(t).some((k) => JSON.stringify(t[k]) !== JSON.stringify(theme[k]))) setTheme(t, { save: false });
 }
 
 const toRgb = (hex) => {
@@ -79,6 +81,12 @@ const lum = (rgb) =>
     })
     .reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
 const toHex = (rgb) => `#${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
+
+/** 'mist' or 'glow', or null in Classic (which keeps its original layout). */
+export function useSkin() {
+  const { look } = useThemePrefs();
+  return lookById(look).id === 'classic' ? null : lookById(look).id;
+}
 
 export function useApplyTheme() {
   const t = useThemePrefs();
@@ -99,15 +107,15 @@ export function useApplyTheme() {
         root.style.setProperty(`--${name}-edge`, toHex(rgb.map((v) => v * 0.72)));
         root.style.setProperty(`--${name}-ink`, lum(rgb) > 0.4 ? toHex(rgb.map((v) => v * 0.17)) : '#ffffff');
         // In light mode a pale color needs a darker shade for text on the page.
-        root.style.setProperty(`--${name}-text`, !dark && lum(rgb) > 0.35 ? toHex(rgb.map((v) => v * 0.62)) : toHex(rgb));
+        const classicText = lum(rgb) > 0.35 ? rgb.map((v) => v * 0.62) : rgb;
+        root.style.setProperty(`--${name}-text`, toHex(dark ? rgb : lookById(t.look).id === 'classic' ? classicText : readable(rgb, lum)));
       }
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.content = dark ? '#1d1d1b' : '#f6f1ea';
+      applyLook(t, dark);
     };
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [t.mode, t.accent, t.palette]);
+  }, [t]);
 }
 
 /** The main color in use (route line, Go button). */

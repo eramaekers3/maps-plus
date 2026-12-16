@@ -1104,6 +1104,7 @@ export default function App() {
         }}
       />
 
+      <div className="clock-shade" aria-hidden="true" />
       {!driving && (
         <div className="brand-chip glass" aria-hidden="true">
           maps<b>+</b>

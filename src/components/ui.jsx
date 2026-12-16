@@ -27,6 +27,7 @@ const P = {
   trash: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" />,
   save: <><path d="M6 3.5h12v17l-6-4-6 4Z" /></>,
   share: <><path d="M12 15V3.5M8 7.5l4-4 4 4" /><path d="M6 11.5H5v9h14v-9h-1" /></>,
+  grip: <><circle cx="9" cy="6.5" r="1.3" /><circle cx="15" cy="6.5" r="1.3" /><circle cx="9" cy="12" r="1.3" /><circle cx="15" cy="12" r="1.3" /><circle cx="9" cy="17.5" r="1.3" /><circle cx="15" cy="17.5" r="1.3" /></>,
   stops: <><circle cx="12" cy="12" r="8.5" /><path d="M8 12h8M12 8v8" /></>,
   weather: <><path d="M7 18.5h10a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.7-1.3A4 4 0 0 0 7 18.5Z" /></>,
   bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z" />,

@@ -23,6 +23,16 @@ open it on iPhone and Share → Add to Home Screen.
 - **Saved trips and places** (Home, Work, favorites), synced through the Lifestyle+ Supabase
   project with the same login (`maps_` tables, see `supabase/schema.sql`).
 
+## Looks
+
+Mist and Glow (each light, dark or matching the phone) and Classic, picked in Settings → Customize along with colors,
+map style, heading font, spacing, corners and the home card's sections.
+
+- `src/styles.css` is the whole app and is what Classic uses. `src/looks.css` sits on top for Mist and Glow and only applies
+  when `<html>` has `data-skin`. Panels over the map stay nearly solid there so they're readable while driving.
+- `src/lib/looks.js` lists the choices and puts them on the page; `src/lib/theme.js` saves them.
+- `src/components/TrafficStrip.jsx` draws traffic along the chosen route in Mist and Glow.
+
 ## Setup
 - Vercel env var `TOMTOM_KEY` (server only). Free plan: 2,500 route/search requests a day, no card.
 - `npm install`, `npm run dev`. `npm run icons` rebuilds the app icons from `src/lib/logo.js`.

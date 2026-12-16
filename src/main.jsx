@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './styles.css';
+import './looks.css';
 import { installTapHaptics } from './lib/haptics.js';
 import { installViewportFix } from './lib/viewport.js';
 import { installAppHeight } from './lib/screen.js';

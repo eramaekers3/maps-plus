@@ -1,0 +1,235 @@
+/* Mist and Glow: the two looks that sit on top of styles.css. Nothing here applies in Classic,
+   because <html> only has data-skin when one of these is on (see lib/looks.js).
+   Colors are variables set per look and per light/dark; below those are the shapes they share. */
+
+/* ---------- Choices from Customize ---------- */
+[data-skin] { --r: 26px; --pill: 999px; --ctl: 16px; --pad: 16px; --sp: 12px; --haze: 0.6; }
+[data-skin][data-corners='soft'] { --r: 18px; --pill: 14px; --ctl: 12px; }
+[data-skin][data-corners='tight'] { --r: 10px; --pill: 8px; --ctl: 8px; }
+[data-skin][data-spacing='compact'] { --pad: 13px; --sp: 8px; }
+[data-skin][data-spacing='roomy'] { --pad: 20px; --sp: 18px; }
+[data-skin][data-backdrop='off'] { --haze: 0; }
+[data-skin][data-backdrop='strong'] { --haze: 1; }
+
+/* ---------- Colors ---------- */
+[data-skin] {
+  --body: 'Geist', 'Figtree', -apple-system, system-ui, sans-serif;
+  --solid: #f3f3f0; --on-solid: #15181c; --track: rgba(255, 255, 255, 0.1); --lift: none;
+  --ink: #f3f3f0; --muted: #b3b6b9; --dim: #93979b; --on-good: #0f2a1a; --on-bad: #35110a;
+}
+[data-skin][data-theme='light'] {
+  --solid: #171a1f; --on-solid: #ffffff; --track: rgba(20, 24, 30, 0.08); --lift: 0 8px 24px rgba(20, 24, 30, 0.05);
+  --ink: #15181c; --muted: #565b61; --dim: #656a70; --good: #147343; --bad: #b3372b; --warn: #8f5a00; --on-good: #ffffff; --on-bad: #ffffff;
+}
+[data-skin='mist'] { --bg: #1b1f20; --surface: #262b2c; --raised: #353b3c; --line: #3b4243; --card: rgba(255, 255, 255, 0.065); --edge: rgba(255, 255, 255, 0.12); --dock: #0a0c0d; --h1: #2d5a41; --h2: #5a4030; }
+[data-skin='mist'][data-theme='light'] { --bg: #e6e8e7; --surface: #f4f5f4; --raised: #ffffff; --line: #d6dad8; --card: rgba(255, 255, 255, 0.54); --edge: rgba(255, 255, 255, 0.9); --dock: #171b20; --h1: #b5dfba; --h2: #f3d3b8; }
+[data-skin='glow'] { --bg: #171513; --surface: #27231f; --raised: #3a3531; --line: #423c37; --card: rgba(44, 40, 37, 0.82); --edge: rgba(255, 255, 255, 0.08); --dock: #2b2825; --h1: color-mix(in srgb, var(--acc) 46%, #171513); --h2: #22384a; }
+[data-skin='glow'][data-theme='light'] { --bg: #f7f7f5; --surface: #fffefc; --raised: #f1f0ec; --line: #e2dfd9; --card: rgba(255, 255, 255, 0.86); --edge: #ffffff; --dock: #ffffff; --h1: color-mix(in srgb, var(--acc) 62%, #ffffff); --h2: #cfe6f5; }
+
+[data-skin] body { font-weight: 500; font-synthesis: none; letter-spacing: -0.01em; }
+[data-skin] body::after { opacity: 0.045; }
+/* The iPhone always draws its clock and battery in white over the app, so light pages get a soft shade behind them. */
+.clock-shade { display: none; }
+[data-skin][data-theme='light'] .clock-shade {
+  display: block; position: fixed; z-index: 16; left: 0; right: 0; top: 0; height: env(safe-area-inset-top, 0px); pointer-events: none;
+  background: linear-gradient(rgba(23, 27, 32, 0.62), rgba(23, 27, 32, 0.4));
+}
+
+/* ---------- Headings and labels ---------- */
+[data-skin] :is(.sub-head, .card-head h2, .section-title, .fb-title, .levels h3, .history h3, .focus-done summary) {
+  font: var(--dw) calc(18px * var(--ds))/1.2 var(--display); letter-spacing: -0.02em; text-transform: none; color: var(--ink);
+}
+[data-skin] :is(.field-label, .since small, .join-code small, .adult-head small, .info-row small, .session-head small) { font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+
+/* ---------- Cards and controls ---------- */
+[data-skin] .card { border-color: var(--edge); padding: var(--pad); box-shadow: var(--lift); }
+[data-skin] :is(.card, .ob-card)::before { display: none; }
+[data-skin] .btn { border-radius: var(--pill); box-shadow: none; font-weight: 600; min-height: 44px; transition: transform 0.12s var(--ease-out); }
+[data-skin] .btn.small { min-height: 38px; padding: 7px 14px; border-radius: var(--pill); }
+[data-skin] .btn:active:not(:disabled) { transform: scale(0.96); box-shadow: none; }
+[data-skin] .icon-btn { width: 42px; height: 42px; border-radius: var(--pill); background: var(--raised); border-color: transparent; }
+[data-skin] .icon-btn.small { width: 32px; height: 32px; }
+[data-skin] .icon-btn:active:not(:disabled) { transform: scale(0.92); }
+[data-skin] .chip { border-radius: var(--pill); border-color: transparent; background: var(--raised); font-weight: 500; padding: 9px 14px; }
+[data-skin] .chip.on { background: var(--solid); color: var(--on-solid); }
+[data-skin] .chip.good.on { background: var(--good); color: var(--on-good); }
+[data-skin] .seg { border-radius: var(--pill); background: var(--raised); border-color: transparent; padding: 4px; }
+[data-skin] .seg button { border-radius: var(--pill); font-weight: 500; min-height: 36px; }
+[data-skin] .seg.small button { min-height: 32px; }
+[data-skin] .seg button.on { background: var(--solid); color: var(--on-solid); }
+[data-skin] .input { border-radius: var(--ctl); }
+[data-skin='mist'][data-theme='light'] :is(.sheet, .ob-card) :is(.input:not(.xl), .chip:not(.on), .toggle-row, .choice:not(.on)) { box-shadow: 0 0 0 1px var(--line); }
+[data-skin] .toggle-row { border-radius: var(--ctl); }
+[data-skin] .toggle-row input { background: var(--track); box-shadow: inset 0 0 0 1.5px var(--dim); }
+[data-skin] .toggle-row input::after { background: var(--dim); box-shadow: none; }
+[data-skin] .toggle-row input:checked { background: var(--acc); box-shadow: none; }
+[data-skin] .toggle-row input:checked::after { background: var(--acc-ink); }
+[data-skin] .note { border-radius: var(--ctl); }
+[data-skin] .toast { background: var(--solid); color: var(--on-solid); box-shadow: 0 10px 28px rgba(10, 12, 16, 0.28); font-weight: 600; border-radius: var(--pill); }
+[data-skin] .toast button { background: color-mix(in srgb, var(--on-solid) 16%, transparent); color: var(--on-solid); border-radius: var(--pill); }
+[data-skin] .swatch { box-shadow: none; border-radius: 50%; }
+
+/* ---------- Sheets ---------- */
+[data-skin] .sheet-wrap { background: rgba(10, 12, 14, 0.5); }
+[data-skin] .sheet { border: 0; border-radius: 32px 32px 0 0; }
+[data-skin][data-corners='tight'] .sheet { border-radius: 18px 18px 0 0; }
+[data-skin] .sheet-head h2 { font-size: calc(28px * var(--ds)); }
+
+/* ---------- Customize (in every look) ---------- */
+.cus-open { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 13px 15px; text-align: left; border: 1px solid var(--line); border-radius: var(--ctl, 14px); background: var(--raised); color: var(--ink); }
+.cus-open span { display: grid; gap: 2px; }
+.cus-open b { font-size: 16px; }
+.cus-open small { font-size: 13px; color: var(--muted); }
+.look-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.look-opt { display: flex; flex-direction: column; gap: 7px; padding: 6px 6px 9px; border: 2px solid transparent; border-radius: 18px; background: var(--raised); color: var(--ink); font-size: 14px; font-weight: 600; text-align: center; }
+.look-opt[aria-pressed='true'] { border-color: var(--ink); }
+.lo-art { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; height: 92px; padding: 8px; border-radius: 12px; overflow: hidden; }
+.lo-art i { display: block; height: 15px; border-radius: 6px; background: rgba(255, 255, 255, 0.72); }
+.lo-mist .lo-art { background: linear-gradient(transparent 84%, #171b20 84%), radial-gradient(60px 60px at 0 30%, #a9dcb0, transparent), radial-gradient(60px 60px at 100% 60%, #f3cfb0, transparent), #e4e7e5; padding-bottom: 20px; }
+.lo-mist .lo-art i:first-child { background: linear-gradient(90deg, #ffa9a0, #fcc560 45%, #7fdca0); height: 13px; width: 70%; }
+.lo-glow .lo-art { background: radial-gradient(60px 46px at 50% 34%, #ffbd80, transparent), #f7f5f1; }
+.lo-glow .lo-art i:first-child { position: absolute; left: 12%; right: 12%; top: 18px; height: 60px; border-radius: 50%; background: none; border: 3px solid transparent; border-top-color: #ff8f35; }
+.lo-classic .lo-art { background: #262624; }
+.lo-classic .lo-art i { background: #30302e; border: 1px solid #4b4b47; box-shadow: 2px 2px 0 #121211; }
+.lo-classic .lo-art i:first-child { background: #4a9dff; border-color: #4a9dff; width: 55%; }
+.link-btn { align-self: flex-start; border: 0; background: none; padding: 4px 0; color: var(--ink); font-weight: 600; font-size: 14px; text-align: left; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
+.font-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.font-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 11px 13px; border: 1.5px solid transparent; border-radius: var(--ctl, 14px); background: var(--raised); color: var(--ink); text-align: left; min-width: 0; overflow: hidden; }
+.font-opt[aria-pressed='true'] { border-color: var(--ink); }
+.font-opt .sample { line-height: 1.1; white-space: nowrap; }
+.font-opt small { font-size: 12px; color: var(--muted); font-weight: 600; }
+.switch { flex: none; width: 48px; height: 30px; padding: 3px; border: 0; border-radius: 999px; background: var(--track, var(--raised)); box-shadow: inset 0 0 0 1.5px var(--dim); }
+.switch i { display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--dim); transition: transform 0.25s var(--ease-out), background 0.25s; }
+.switch[aria-checked='true'] { background: var(--acc); box-shadow: none; }
+.switch[aria-checked='true'] i { transform: translateX(18px); background: var(--acc-ink); }
+.cus-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; font-weight: 600; }
+.cus-row > span { min-width: 0; flex: 1; }
+.cus-row .off { color: var(--muted); }
+.arrange-list { position: relative; list-style: none; margin: 0; padding: 0; }
+.arrange-list > li + li { border-top: 1px solid var(--line); }
+.arrange-list > li.dragging { position: relative; z-index: 30; background: var(--surface); border-radius: 12px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35); }
+.grip { flex: none; width: 34px; height: 34px; margin-right: -8px; display: grid; place-items: center; border: 0; background: none; color: var(--dim); touch-action: none; cursor: grab; padding: 0; }
+.grip .icon { fill: currentColor; stroke: none; }
+
+/* ---------- Panels over the map ----------
+   Nearly solid, so everything stays readable over any map style, in the sun and at night. */
+[data-skin='mist'] { --glass: rgba(27, 32, 33, 0.9); --bar-grain: linear-gradient(transparent, transparent); }
+[data-skin='mist'][data-theme='light'] { --glass: rgba(234, 238, 236, 0.92); }
+[data-skin='glow'] { --glass: rgba(26, 23, 20, 0.91); --bar-grain: linear-gradient(transparent, transparent); }
+[data-skin='glow'][data-theme='light'] { --glass: rgba(252, 251, 248, 0.94); }
+[data-skin] .glass { border-color: var(--edge); }
+[data-skin] :is(.card-sheet, .turn-card, .suggest) { box-shadow: 0 12px 36px rgba(10, 12, 16, 0.3); }
+[data-skin] :is(.fab-group, .brand-chip) { box-shadow: 0 6px 18px rgba(10, 12, 16, 0.2); border-radius: 23px; }
+[data-skin] .brand-chip { padding: 12px 17px; }
+/* The look's soft color, inside the card. */
+[data-skin] .card-sheet::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: var(--haze);
+  background:
+    radial-gradient(230px 230px at 0% 20%, color-mix(in srgb, var(--h1) 75%, transparent), transparent 100%),
+    radial-gradient(230px 260px at 104% 70%, color-mix(in srgb, var(--h2) 75%, transparent), transparent 100%);
+}
+[data-skin='glow'] .card-sheet::before {
+  background:
+    radial-gradient(300px 170px at 50% 0%, color-mix(in srgb, var(--h1) 70%, transparent), transparent 100%),
+    radial-gradient(200px 200px at 106% 60%, color-mix(in srgb, var(--h2) 70%, transparent), transparent 100%);
+}
+[data-skin='glow'] { --h1: #6a4524; }
+[data-skin='glow'][data-theme='light'] { --h1: #ffc793; }
+/* Inside the card, boxes are see-through over that color. Pop-up sheets keep solid ones. */
+[data-skin] .card-body { --surface: var(--card); gap: calc(var(--sp) + 2px); }
+[data-skin] .panel { gap: calc(var(--sp) + 2px); }
+[data-skin='mist'][data-theme='dark'] .card-body { --raised: rgba(255, 255, 255, 0.12); }
+
+/* ---------- The card ---------- */
+[data-skin] .panel-head .grow h2 { font-size: calc(28px * var(--ds)); }
+[data-skin] .section-title { margin-bottom: -4px; }
+[data-skin] .section-title button { color: var(--muted); font-weight: 500; }
+[data-skin] :is(.close-x, .stop-row .mini, .step .si) { border-radius: 50%; }
+[data-skin] .searchbar { height: 50px; border-radius: var(--pill); padding: 0 16px; background: var(--raised); }
+[data-skin] .searchbar:focus-within { box-shadow: 0 0 0 2px var(--ink); }
+[data-skin] .fav .disc { box-shadow: none; }
+[data-skin] .fav:active .disc { transform: scale(0.93); }
+[data-skin] :is(.list, .stops-edit) { border-color: var(--edge); border-radius: var(--r); }
+[data-skin] .row { padding: 11px 14px; }
+[data-skin][data-spacing='compact'] .row { padding-block: 8px; }
+[data-skin][data-spacing='roomy'] .row { padding-block: 15px; }
+[data-skin] :is(.row .rt b, .stop-row b, .act, .kind, .fav b, .tag, .brand) { font-weight: 600; }
+[data-skin] .act { border-radius: var(--ctl); box-shadow: none; padding-block: 12px 11px; }
+[data-skin] .act[class*='t-']:not(.primary) { background: color-mix(in srgb, var(--t) 15%, var(--raised)); box-shadow: none; }
+[data-skin] .act:active { transform: scale(0.95); box-shadow: none; }
+[data-skin] .act.primary { box-shadow: none; }
+[data-skin] .poi-card .act { font-size: 12.5px; padding-inline: 2px; }
+[data-skin] .poi-card .actions { gap: 7px; }
+[data-skin] :is(.card-grab .grab, .tc-grab) { background: var(--dim); opacity: 0.55; }
+[data-skin] .kind { border-radius: var(--ctl); border-color: var(--edge); box-shadow: none; }
+[data-skin] .kind[class*='k-'].on { box-shadow: none; }
+[data-skin] .kind:active { transform: scale(0.95); }
+[data-skin] .row .add-btn { box-shadow: none; }
+[data-skin] .card-body .card { background: var(--card); }
+[data-skin] .poi-card .card-head h2 { font-size: calc(18px * var(--ds)); }
+[data-skin] .when input { border-radius: var(--ctl); }
+[data-skin] .filter-row .fl { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; }
+[data-skin] .chip.fav-filter.on { background: var(--fav); color: #fff; }
+[data-skin] :is(.brand, .tag) { border-radius: var(--pill); }
+[data-skin] .brand:not(.on) { border-color: transparent; background: var(--raised); }
+[data-skin][data-theme='light'] :is(.tag.fav, .brand.on .icon, .act.t-fav, .fav.t-fav .disc) { --t-text: #c01f50; color: #c01f50; }
+[data-skin] .fuel-msg { border-radius: var(--ctl); }
+
+/* ---------- Routes ---------- */
+[data-skin] .ropt { border: 1.5px solid var(--edge); border-radius: var(--r); padding: var(--pad); }
+[data-skin] .ropt.on { border-color: var(--ink); box-shadow: none; }
+[data-skin] .ropt .big { font-size: calc(32px * var(--ds)); }
+[data-skin] .ropt .eta { font-weight: 500; }
+[data-skin] .ropt .best { background: var(--solid); color: var(--on-solid); font-weight: 600; border-radius: var(--pill); padding: 4px 11px; }
+[data-skin='mist'] .ropt .best { background: linear-gradient(90deg, #ffa9a0, #fcc560 55%, #7fdca0); color: #15181c; }
+[data-skin] .note-line { font-weight: 500; }
+.traffic-strip { margin: 12px 0 2px; }
+.ts-bars { display: flex; align-items: flex-end; gap: 2px; height: 44px; }
+.ts-bars i { flex: 1; border-radius: 2px 2px 0 0; background: linear-gradient(var(--c), color-mix(in srgb, var(--c) 35%, transparent)); }
+[data-skin='glow'] .ts-bars { height: 10px; gap: 0; border-radius: 9px; overflow: hidden; }
+[data-skin='glow'] .ts-bars i { height: 100% !important; border-radius: 0; background: var(--c); }
+.ts-ends { display: flex; justify-content: space-between; margin-top: 5px; font-size: 12.5px; color: var(--muted); }
+[data-skin] .wx-cell { border-radius: var(--ctl); border-color: var(--edge); }
+[data-skin] .wx-cell:is(.sev2) { border-color: var(--warn); }
+[data-skin] .wx-cell:is(.sev3) { border-color: var(--bad); }
+[data-skin][data-theme='light'] :is(.wx-sun, .wx-partly) { color: #c98200; }
+[data-skin][data-theme='light'] .wx-rain { color: #1f72c9; }
+[data-skin][data-theme='light'] .wx-snow { color: #2f86b5; }
+[data-skin][data-theme='light'] .wx-storm { color: #6d4bc4; }
+[data-skin] .bt .bar { border-radius: 10px 10px 4px 4px; font-weight: 600; background: color-mix(in srgb, var(--c3) 28%, var(--track)); }
+[data-skin] .bt.best .bar { background: var(--acc); }
+
+/* ---------- Driving ---------- */
+[data-skin] .turn-card { border-radius: 26px; }
+[data-skin] .turn-card.mini { border-radius: 23px; }
+[data-skin] .tc-dist { font-size: calc(30px * var(--ds)); }
+[data-skin] .turn-card.mini .tc-dist { font-size: calc(19px * var(--ds)); }
+[data-skin] .tc-msg { font-weight: 600; }
+[data-skin] .drive-head .eta b { font-size: min(calc(34px * var(--ds)), 34px); }
+/* Folded, the card is only tall enough for the time and these buttons. */
+[data-skin] .drive-head + .actions .act, [data-skin] .ahead + .actions .act { padding-block: 9px 8px; }
+[data-skin] .card-body:has(.drive-head) .panel { gap: 11px; }
+[data-skin] .drive-head .end { background: #e02f24; box-shadow: none; }
+[data-skin] .ahead { border-radius: var(--ctl); font-weight: 600; }
+[data-skin] .suggest { border-radius: var(--r); border-color: var(--acc); }
+
+/* ---------- Map markers ---------- */
+[data-skin] :is(.wx, .pin-label.price) { box-shadow: 0 3px 10px rgba(10, 12, 16, 0.22); border-color: transparent; font-weight: 600; }
+[data-skin] .wx.sev2 { border-color: var(--warn); }
+[data-skin] .wx.sev3 { border-color: var(--bad); }
+[data-skin] .mk.fav .pin-label.price { border-color: var(--fav); }
+[data-skin] .mk.cheap .pin-label.price { color: var(--on-good); }
+
+/* ---------- Settings and Customize ---------- */
+.set-group { display: flex; flex-direction: column; gap: 12px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.set-group:last-child { border-bottom: 0; }
+.set-group h3 { font: var(--dw) calc(20px * var(--ds))/1 var(--display); letter-spacing: -0.03em; }
+.set-group > p { margin: -6px 0 0; }
+[data-skin] .palette { border-radius: var(--ctl); border-color: transparent; background: var(--raised); font-weight: 600; box-shadow: none; }
+[data-skin] .palette.on { border-color: var(--ink); }
+[data-skin] .palette .dots i { border-color: var(--raised); }
+[data-skin] .look-prev { border-radius: var(--ctl); }
+[data-skin] .look { font-weight: 600; }
+[data-skin] .look.on .look-prev { border-color: var(--ink); box-shadow: none; }
+[data-skin] .look.on span { color: var(--ink); }
+[data-skin] .sheet .list { background: var(--raised); border-color: transparent; }

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Sheet, Field, Seg, Toggle } from '../components/ui.jsx';
-import { ACCENTS, MODES, PALETTES as THEMES, setTheme, useThemePrefs, mainColor } from '../lib/theme.js';
+import { useThemePrefs } from '../lib/theme.js';
+import { lookById } from '../lib/looks.js';
+import CustomizeSheet from '../components/CustomizeSheet.jsx';
 import { useStore, setSettings, signIn, signOut } from '../store.js';
 import { toast } from '../components/toast.js';
 import { LOOKS, PALETTES } from '../map/mapStyle.js';
@@ -17,9 +19,11 @@ export function SettingsSheet({ onClose }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [favKind, setFavKind] = useState(null);
+  const [customizing, setCustomizing] = useState(false);
   return (
     <>
     {favKind && <FavPicker kind={favKind} onClose={() => setFavKind(null)} />}
+    {customizing && <CustomizeSheet onClose={() => setCustomizing(false)} />}
     <Sheet title="Settings" onClose={onClose}>
       <div className="sub-head">Account</div>
       {user ? (
@@ -56,33 +60,13 @@ export function SettingsSheet({ onClose }) {
       )}
 
       <div className="sub-head">Look</div>
-      <Seg value={theme.mode} options={MODES} onChange={(mode) => setTheme({ mode })} />
-      <div className="field-label" style={{ marginTop: 4 }}>Colors</div>
-      <div className="palette-grid">
-        {THEMES.map((p) => {
-          const c = p.c || { acc: theme.accent, c2: theme.accent, c3: theme.accent, c4: theme.accent, gas: theme.accent };
-          return (
-            <button key={p.id} className={`palette${(theme.palette || 'maps') === p.id ? ' on' : ''}`} onClick={() => setTheme({ palette: p.id })}>
-              <span className="dots">
-                {[c.acc, c.c2, c.c3, c.c4, c.food || c.acc].map((x, i) => (
-                  <i key={i} style={{ background: x }} />
-                ))}
-              </span>
-              <span>{p.name}</span>
-            </button>
-          );
-        })}
-      </div>
-      {(theme.palette || 'maps') === 'single' && (
-      <div className="accent-row">
-        {ACCENTS.map((a) => (
-          <button key={a.id} className={`swatch${theme.accent === a.hex ? ' on' : ''}`} style={{ background: a.hex }} aria-label={a.name} onClick={() => setTheme({ accent: a.hex })} />
-        ))}
-      </div>
-      )}
-
-      <div className="field-label" style={{ marginTop: 4 }}>Map style</div>
-      <LookPicker value={settings.mapLook || 'warm'} onChange={(v) => setSettings({ mapLook: v })} dark={document.documentElement.dataset.theme === 'dark'} accent={mainColor(theme)} />
+      <button className="cus-open" onClick={() => setCustomizing(true)}>
+        <span>
+          <b>Customize</b>
+          <small>{lookById(theme.look).name} look, colors, map style, fonts, spacing and the home card</small>
+        </span>
+        <Icon name="right" size={18} />
+      </button>
 
       <div className="sub-head">Favorite places</div>
       <FavRows onOpen={setFavKind} />

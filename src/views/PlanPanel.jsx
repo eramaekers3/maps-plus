@@ -2,6 +2,8 @@ import { Icon, Seg, Loading, maneuverIcon } from '../components/ui.jsx';
 import { dur, durShort, clock, dayClock, miles, localInput } from '../lib/format.js';
 import { icon as wxIcon } from '../lib/weather.js';
 import { via } from '../lib/recommend.js';
+import { useSkin } from '../lib/theme.js';
+import TrafficStrip from '../components/TrafficStrip.jsx';
 
 const WHEN = [
   { id: 'now', name: 'Leave now' },
@@ -10,6 +12,7 @@ const WHEN = [
 ];
 
 export default function PlanPanel({ plan, setPlan, routes, active, setActive, routing, routeErr, weather, rec, best, onBestTime, onPickTime, onEditStop, onAddStop, onGo, onStops, onSave, onClose }) {
+  const skin = useSkin();
   const stops = plan.stops;
   const move = (i, d) => {
     const next = [...stops];
@@ -129,6 +132,7 @@ export default function PlanPanel({ plan, setPlan, routes, active, setActive, ro
                 {miles(x.meters)}
                 {via(x) ? ` · ${via(x)}` : ''}
               </div>
+              {skin && i === active && <TrafficStrip route={x} />}
               <div className="notes">
                 {rec &&
                   (rec.notes[i] || []).map((n, j) => (

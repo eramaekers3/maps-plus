@@ -1,3 +1,6 @@
+import { Fragment } from 'react';
+import { useThemePrefs } from '../lib/theme.js';
+import { orderedParts } from '../lib/homeLayout.js';
 import { Icon, Logo } from '../components/ui.jsx';
 import { dayClock, miles } from '../lib/format.js';
 import { dist } from '../lib/geo.js';
@@ -39,82 +42,90 @@ export function HomePanel({ pos, places, trips, recents, signedIn, onSearch, onP
   const home = places.find((p) => p.kind === 'home');
   const work = places.find((p) => p.kind === 'work');
   const favs = places.filter((p) => p.kind === 'fav');
+  const prefs = useThemePrefs();
+  const parts = {
+    favs: (
+      <>
+        <div className="section-title">
+          <span>Favorites</span>
+          {!signedIn && <button onClick={onSettings}>Sign in to save</button>}
+        </div>
+        <div className="favs">
+          <button className={`fav t-c2${home ? '' : ' add'}`} onClick={() => (home ? onPick(home) : onFav('home'))}>
+            <span className="disc"><Icon name="home" size={24} /></span>
+            <b>Home</b>
+            <small>{home ? away(home, pos) || 'Saved' : 'Add'}</small>
+          </button>
+          <button className={`fav t-c4${work ? '' : ' add'}`} onClick={() => (work ? onPick(work) : onFav('work'))}>
+            <span className="disc"><Icon name="work" size={24} /></span>
+            <b>Work</b>
+            <small>{work ? away(work, pos) || 'Saved' : 'Add'}</small>
+          </button>
+          {favs.map((f) => (
+            <button className="fav t-fav" key={f.id} onClick={() => onPick(f)}>
+              <span className="disc"><Icon name="heartOn" size={22} /></span>
+              <b>{f.name}</b>
+              <small>{away(f, pos)}</small>
+            </button>
+          ))}
+          <button className="fav add" onClick={() => onFav('fav')}>
+            <span className="disc"><Icon name="plus" size={24} /></span>
+            <b>Add</b>
+          </button>
+        </div>
+      </>
+    ),
+    trips: trips.length > 0 && (
+      <>
+        <div className="section-title"><span>Trips</span></div>
+        <div className="list">
+          {trips.map((t) => {
+            const last = t.stops[t.stops.length - 1];
+            return (
+              <button className="row" key={t.id} onClick={() => onTrip(t)}>
+                <span className="ri tint t-acc"><Icon name="route" size={18} /></span>
+                <span className="rt">
+                  <b>{t.name}</b>
+                  <small>
+                    {t.stops.length > 2 ? `${t.stops.length - 1} stops · ` : ''}
+                    {last ? last.name : ''}
+                    {t.depart_at ? ` · ${dayClock(t.depart_at)}` : ''}
+                  </small>
+                </span>
+                <Icon name="right" size={18} />
+              </button>
+            );
+          })}
+        </div>
+      </>
+    ),
+    recents: recents.length > 0 && (
+      <>
+        <div className="section-title">
+          <span>Recents</span>
+          <button onClick={onClearRecents}>Clear</button>
+        </div>
+        <div className="list">
+          {recents.map((r, i) => (
+            <button className="row" key={i} onClick={() => onPick(r)}>
+              <span className="ri tint t-c3"><Icon name="clock" size={18} /></span>
+              <span className="rt">
+                <b>{r.name}</b>
+                <small>{r.address}</small>
+              </span>
+              <span className="rr">{away(r, pos)}</span>
+            </button>
+          ))}
+        </div>
+      </>
+    ),
+  };
   return (
     <div className="panel">
       <SearchBar value="" onFocus={onSearch} />
-      <div className="section-title">
-        <span>Favorites</span>
-        {!signedIn && <button onClick={onSettings}>Sign in to save</button>}
-      </div>
-      <div className="favs">
-        <button className={`fav t-c2${home ? '' : ' add'}`} onClick={() => (home ? onPick(home) : onFav('home'))}>
-          <span className="disc"><Icon name="home" size={24} /></span>
-          <b>Home</b>
-          <small>{home ? away(home, pos) || 'Saved' : 'Add'}</small>
-        </button>
-        <button className={`fav t-c4${work ? '' : ' add'}`} onClick={() => (work ? onPick(work) : onFav('work'))}>
-          <span className="disc"><Icon name="work" size={24} /></span>
-          <b>Work</b>
-          <small>{work ? away(work, pos) || 'Saved' : 'Add'}</small>
-        </button>
-        {favs.map((f) => (
-          <button className="fav t-fav" key={f.id} onClick={() => onPick(f)}>
-            <span className="disc"><Icon name="heartOn" size={22} /></span>
-            <b>{f.name}</b>
-            <small>{away(f, pos)}</small>
-          </button>
-        ))}
-        <button className="fav add" onClick={() => onFav('fav')}>
-          <span className="disc"><Icon name="plus" size={24} /></span>
-          <b>Add</b>
-        </button>
-      </div>
-
-      {trips.length > 0 && (
-        <>
-          <div className="section-title"><span>Trips</span></div>
-          <div className="list">
-            {trips.map((t) => {
-              const last = t.stops[t.stops.length - 1];
-              return (
-                <button className="row" key={t.id} onClick={() => onTrip(t)}>
-                  <span className="ri tint t-acc"><Icon name="route" size={18} /></span>
-                  <span className="rt">
-                    <b>{t.name}</b>
-                    <small>
-                      {t.stops.length > 2 ? `${t.stops.length - 1} stops · ` : ''}
-                      {last ? last.name : ''}
-                      {t.depart_at ? ` · ${dayClock(t.depart_at)}` : ''}
-                    </small>
-                  </span>
-                  <Icon name="right" size={18} />
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      {recents.length > 0 && (
-        <>
-          <div className="section-title">
-            <span>Recents</span>
-            <button onClick={onClearRecents}>Clear</button>
-          </div>
-          <div className="list">
-            {recents.map((r, i) => (
-              <button className="row" key={i} onClick={() => onPick(r)}>
-                <span className="ri tint t-c3"><Icon name="clock" size={18} /></span>
-                <span className="rt">
-                  <b>{r.name}</b>
-                  <small>{r.address}</small>
-                </span>
-                <span className="rr">{away(r, pos)}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      {orderedParts(prefs.order)
+        .filter((p) => !(prefs.hidden || {})[p.id])
+        .map((p) => <Fragment key={p.id}>{parts[p.id]}</Fragment>)}
     </div>
   );
 }
