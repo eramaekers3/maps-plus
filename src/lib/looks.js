@@ -55,6 +55,12 @@ export function applyLook(t, dark) {
   root.style.setProperty('--display', `${font.family}, 'Avenir Next', system-ui, sans-serif`);
   root.style.setProperty('--dw', font.weight);
   root.style.setProperty('--ds', font.scale || 1); // some fonts run big or small for their size
+  // Read by index.html before the app loads, so the loading screen matches.
+  try {
+    localStorage.setItem('mapsplus.splash', JSON.stringify({ id: font.id, family: font.family, weight: font.weight, scale: font.scale || 1, accent: root.style.getPropertyValue('--acc').trim() || undefined, data: { spacing: t.spacing, corners: t.corners, backdrop: t.backdrop }, href: font.id === 'bricolage' ? null : `https://fonts.googleapis.com/css2?family=${font.query}&display=swap` }));
+  } catch {
+    /* private browsing */
+  }
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = BAR[look.id][dark ? 'dark' : 'light'];
 }

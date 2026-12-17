@@ -125,13 +125,13 @@
 [data-skin] .card-sheet::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: var(--haze);
   background:
-    radial-gradient(230px 230px at 0% 20%, color-mix(in srgb, var(--h1) 75%, transparent), transparent 100%),
-    radial-gradient(230px 260px at 104% 70%, color-mix(in srgb, var(--h2) 75%, transparent), transparent 100%);
+    radial-gradient(400px 380px at -6% 8%, color-mix(in srgb, var(--h1) 75%, transparent) 0%, color-mix(in srgb, var(--h1) 61.5%, transparent) 16%, color-mix(in srgb, var(--h1) 46.5%, transparent) 31%, color-mix(in srgb, var(--h1) 32.2%, transparent) 45%, color-mix(in srgb, var(--h1) 20.2%, transparent) 58%, color-mix(in srgb, var(--h1) 10.5%, transparent) 71%, color-mix(in srgb, var(--h1) 4.5%, transparent) 83%, color-mix(in srgb, var(--h1) 1.1%, transparent) 93%, transparent 100%),
+    radial-gradient(420px 440px at 108% 84%, color-mix(in srgb, var(--h2) 75%, transparent) 0%, color-mix(in srgb, var(--h2) 61.5%, transparent) 16%, color-mix(in srgb, var(--h2) 46.5%, transparent) 31%, color-mix(in srgb, var(--h2) 32.2%, transparent) 45%, color-mix(in srgb, var(--h2) 20.2%, transparent) 58%, color-mix(in srgb, var(--h2) 10.5%, transparent) 71%, color-mix(in srgb, var(--h2) 4.5%, transparent) 83%, color-mix(in srgb, var(--h2) 1.1%, transparent) 93%, transparent 100%);
 }
 [data-skin='glow'] .card-sheet::before {
   background:
-    radial-gradient(300px 170px at 50% 0%, color-mix(in srgb, var(--h1) 70%, transparent), transparent 100%),
-    radial-gradient(200px 200px at 106% 60%, color-mix(in srgb, var(--h2) 70%, transparent), transparent 100%);
+    radial-gradient(460px 320px at 50% -6%, color-mix(in srgb, var(--h1) 75%, transparent) 0%, color-mix(in srgb, var(--h1) 61.5%, transparent) 16%, color-mix(in srgb, var(--h1) 46.5%, transparent) 31%, color-mix(in srgb, var(--h1) 32.2%, transparent) 45%, color-mix(in srgb, var(--h1) 20.2%, transparent) 58%, color-mix(in srgb, var(--h1) 10.5%, transparent) 71%, color-mix(in srgb, var(--h1) 4.5%, transparent) 83%, color-mix(in srgb, var(--h1) 1.1%, transparent) 93%, transparent 100%),
+    radial-gradient(360px 360px at 110% 64%, color-mix(in srgb, var(--h2) 70%, transparent) 0%, color-mix(in srgb, var(--h2) 57.4%, transparent) 16%, color-mix(in srgb, var(--h2) 43.4%, transparent) 31%, color-mix(in srgb, var(--h2) 30.1%, transparent) 45%, color-mix(in srgb, var(--h2) 18.9%, transparent) 58%, color-mix(in srgb, var(--h2) 9.8%, transparent) 71%, color-mix(in srgb, var(--h2) 4.2%, transparent) 83%, color-mix(in srgb, var(--h2) 1%, transparent) 93%, transparent 100%);
 }
 [data-skin='glow'] { --h1: #6a4524; }
 [data-skin='glow'][data-theme='light'] { --h1: #ffc793; }
