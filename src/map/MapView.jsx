@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { loadStyle } from './mapStyle.js';
 import { bounds } from '../lib/geo.js';
 import { createMotion } from './motion.js';
+import { invertOneHandZoom } from './gestures.js';
 import { iconSVG } from '../lib/icons.js';
 
 const TRAFFIC = ['match', ['get', 'mag'], 1, '#ffcc33', 2, '#ff9500', 3, '#ff3b30', 4, '#a1101a', '#ffcc33'];
@@ -81,6 +82,7 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
           dragRotate: true,
           fadeDuration: 150,
         });
+        invertOneHandZoom(m);
         m.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
         m.on('style.load', () => setStyleTick((t) => t + 1));
         m.once('load', () => setStyleTick((t) => t + 1)); // in case the first style.load fired before we listened
