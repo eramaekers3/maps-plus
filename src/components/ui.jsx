@@ -10,6 +10,7 @@ export function LogoMark({ size = 24 }) {
 }
 
 const P = {
+  sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></>,
   search: <><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></>,
   locate: <path d="M20.5 3.5 3.5 10.8l7.2 2.5 2.5 7.2 7.3-17Z" />,
   locateOn: <path d="M20.5 3.5 3.5 10.8l7.2 2.5 2.5 7.2 7.3-17Z" fill="currentColor" />,
@@ -71,7 +72,8 @@ export function maneuverIcon(m = '') {
 }
 
 /* ---------- Modal sheet (settings, sign in) ---------- */
-export function Sheet({ title, onClose, children, actions }) {
+/** onBack: for a page inside a sheet. Shows a back button where the close button goes. */
+export function Sheet({ title, onClose, onBack, children, actions }) {
   const [leaving, setLeaving] = useState(false);
   const close = () => {
     setLeaving(true);
@@ -102,10 +104,10 @@ export function Sheet({ title, onClose, children, actions }) {
       <div className="sheet" ref={ref} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head" onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd}>
           <span className="grab" />
-          <h2>{title}</h2>
-          <button className="icon-btn" onClick={close} aria-label="Close">
-            <Icon name="x" />
+          <button className="icon-btn" onClick={onBack || close} aria-label={onBack ? 'Back' : 'Close'}>
+            <Icon name={onBack ? 'left' : 'x'} />
           </button>
+          <h2>{title}</h2>
         </div>
         <div className="sheet-body">{typeof children === 'function' ? children(close) : children}</div>
         {actions && <div className="sheet-actions">{typeof actions === 'function' ? actions(close) : actions}</div>}

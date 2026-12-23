@@ -1,4 +1,3 @@
-import { Sheet } from './ui.jsx';
 import SortableList from './SortableList.jsx';
 import { FontPick, LookPick, ShapePick, Switch } from './LookOptions.jsx';
 import { LookPicker } from '../views/Sheets.jsx';
@@ -7,13 +6,13 @@ import { fontFor, lookById } from '../lib/looks.js';
 import { orderedParts } from '../lib/homeLayout.js';
 import { setSettings, useStore } from '../store.js';
 
-/** Everything about how maps+ looks. Changes show right away behind the sheet. */
-export default function CustomizeSheet({ onClose }) {
+/** Settings → Look: everything about how maps+ looks. Changes show right away behind the sheet. */
+export default function CustomizePage() {
   const t = useThemePrefs();
   const settings = useStore((s) => s.settings);
   const hidden = t.hidden || {};
   return (
-    <Sheet title="Customize" onClose={onClose} actions={(close) => <button className="btn primary" onClick={close}>Done</button>}>
+    <>
       <LookPick what="font" matches={fontFor(t).id === lookById(t.look).font} onMatch={() => setTheme({ font: null })} />
 
       <section className="set-group">
@@ -64,6 +63,6 @@ export default function CustomizeSheet({ onClose }) {
           )}
         </SortableList>
       </section>
-    </Sheet>
+    </>
   );
 }

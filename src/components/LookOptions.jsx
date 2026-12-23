@@ -9,7 +9,7 @@ export function LookPick({ matches, onMatch, what = 'color and font' }) {
   const look = lookById(t.look);
   return (
     <section className="set-group">
-      <h3>Look</h3>
+      <h3>Style</h3>
       <div className="look-list" role="group" aria-label="Look">
         {LOOKS.map((l) => (
           <button key={l.id} className={`look-opt lo-${l.id}`} aria-pressed={look.id === l.id} onClick={() => setTheme({ look: l.id })}>

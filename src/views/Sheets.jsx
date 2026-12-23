@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Sheet, Field, Seg, Toggle } from '../components/ui.jsx';
 import { useThemePrefs } from '../lib/theme.js';
 import { lookById } from '../lib/looks.js';
-import CustomizeSheet from '../components/CustomizeSheet.jsx';
+import CustomizePage from '../components/CustomizeSheet.jsx';
 import { useStore, setSettings, signIn, signOut } from '../store.js';
 import { toast } from '../components/toast.js';
 import { LOOKS, PALETTES } from '../map/mapStyle.js';
@@ -19,125 +19,146 @@ export function SettingsSheet({ onClose }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [favKind, setFavKind] = useState(null);
-  const [customizing, setCustomizing] = useState(false);
+  const [page, setPage] = useState(null);
+  const top = useRef(null);
+  const go = (id) => {
+    setPage(id);
+    const body = top.current && top.current.closest('.sheet-body');
+    if (body) body.scrollTop = 0;
+  };
+  const PAGES = [
+    { id: 'look', icon: 'sun', title: 'Look', note: `${lookById(theme.look).name}, colors, map style and fonts` },
+    { id: 'favorites', icon: 'heart', title: 'Favorite places', note: 'Gas, food and coffee you like most' },
+    { id: 'car', icon: 'car', title: 'Car', note: `${settings.rangeMiles} miles on a full tank` },
+    { id: 'driving', icon: 'route', title: 'Routes and alerts', note: 'Tolls, turn alerts and traffic checks' },
+  ];
+  const here = PAGES.find((x) => x.id === page);
   return (
     <>
     {favKind && <FavPicker kind={favKind} onClose={() => setFavKind(null)} />}
-    {customizing && <CustomizeSheet onClose={() => setCustomizing(false)} />}
-    <Sheet title="Settings" onClose={onClose}>
-      <div className="sub-head">Account</div>
-      {user ? (
-        <div className="toggle-row">
-          <span>
-            <b>{user.email}</b>
-            <small>Trips and places sync to your account</small>
-          </span>
-          <button className="btn ghost small" onClick={() => signOut()}>Sign out</button>
-        </div>
-      ) : (
-        <form
-          className="field"
-          style={{ gap: 10 }}
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            setErr('');
-            try {
-              await signIn(email.trim(), pw);
-              toast('Signed in');
-            } catch (x) {
-              setErr(x.message);
-            }
-            setBusy(false);
-          }}
-        >
-          <span className="field-hint">Same email and password as lifestyle+.</span>
-          <input className="input" type="email" autoComplete="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input className="input" type="password" autoComplete="current-password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
-          {err && <p className="error">{err}</p>}
-          <button className="btn" disabled={busy || !email || !pw}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        </form>
-      )}
+    <Sheet title={here ? here.title : 'Settings'} onClose={onClose} onBack={here && (() => go(null))}>
+      <div ref={top} key={page || 'menu'} className="set-page">
+        {!here && (
+          <>
+            {user ? (
+              <div className="toggle-row">
+                <span>
+                  <b>{user.email}</b>
+                  <small>Trips and places sync to your account</small>
+                </span>
+                <button className="btn ghost small" onClick={() => signOut()}>Sign out</button>
+              </div>
+            ) : (
+              <form
+                className="field"
+                style={{ gap: 10 }}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setBusy(true);
+                  setErr('');
+                  try {
+                    await signIn(email.trim(), pw);
+                    toast('Signed in');
+                  } catch (x) {
+                    setErr(x.message);
+                  }
+                  setBusy(false);
+                }}
+              >
+                <span className="field-hint">Same email and password as lifestyle+.</span>
+                <input className="input" type="email" autoComplete="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <input className="input" type="password" autoComplete="current-password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
+                {err && <p className="error">{err}</p>}
+                <button className="btn" disabled={busy || !email || !pw}>{busy ? 'Signing in…' : 'Sign in'}</button>
+              </form>
+            )}
+            <ul className="set-menu">
+              {PAGES.map((x) => (
+                <li key={x.id}>
+                  <button onClick={() => go(x.id)}>
+                    <Icon name={x.icon} size={21} />
+                    <span><b>{x.title}</b><small>{x.note}</small></span>
+                    <Icon name="right" size={18} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="credits">
+              Routes, predicted traffic and places by TomTom. Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors via OpenFreeMap. Weather by Open-Meteo.
+            </p>
+          </>
+        )}
+        {page === 'look' && <CustomizePage />}
+        {page === 'favorites' && <FavRows onOpen={setFavKind} />}
+        {page === 'car' && (
+          <>
+            <Field label="Range on a full tank (miles)" hint="Used for “% of tank” when finding gas.">
+              <input className="input" inputMode="numeric" value={settings.rangeMiles} onChange={(e) => setSettings({ rangeMiles: +e.target.value.replace(/\D/g, '') || 0 })} />
+            </Field>
 
-      <div className="sub-head">Look</div>
-      <button className="cus-open" onClick={() => setCustomizing(true)}>
-        <span>
-          <b>Customize</b>
-          <small>{lookById(theme.look).name} look, colors, map style, fonts, spacing and the home card</small>
-        </span>
-        <Icon name="right" size={18} />
-      </button>
-
-      <div className="sub-head">Favorite places</div>
-      <FavRows onOpen={setFavKind} />
-
-      <div className="sub-head">Car</div>
-      <Field label="Range on a full tank (miles)" hint="Used for “% of tank” when finding gas.">
-        <input className="input" inputMode="numeric" value={settings.rangeMiles} onChange={(e) => setSettings({ rangeMiles: +e.target.value.replace(/\D/g, '') || 0 })} />
-      </Field>
-
-      <Field label="Fuel you buy" hint="Used to compare gas prices.">
-        <Seg
-          small
-          value={settings.fuelType || 'REGULAR_UNLEADED'}
-          options={[
-            { id: 'REGULAR_UNLEADED', name: 'Regular' },
-            { id: 'MIDGRADE', name: 'Mid' },
-            { id: 'PREMIUM', name: 'Premium' },
-            { id: 'DIESEL', name: 'Diesel' },
-          ]}
-          onChange={(v) => setSettings({ fuelType: v })}
-        />
-      </Field>
-      <Field label="Tank size (gallons)" hint="Used to figure what a cheaper station saves you per fill-up.">
-        <input className="input" inputMode="numeric" value={settings.tankGallons || 14} onChange={(e) => setSettings({ tankGallons: +e.target.value.replace(/\D/g, '') || 0 })} />
-      </Field>
-
-      <div className="sub-head">Routes</div>
-      <Toggle title="Avoid tolls" checked={settings.avoidTolls} onChange={(v) => setSettings({ avoidTolls: v })} />
-      <Toggle title="Avoid highways" checked={settings.avoidHighways} onChange={(v) => setSettings({ avoidHighways: v })} />
-      <Toggle title="Avoid ferries" checked={settings.avoidFerries} onChange={(v) => setSettings({ avoidFerries: v })} />
-      <Field label="Turn alerts" hint={settings.sound === 'voice' ? 'iPhone pauses your music while a web app talks. Chimes play over it.' : 'Chimes play over your music without pausing it.'}>
-        <Seg
-          small
-          value={settings.sound || 'chime'}
-          options={[
-            { id: 'chime', name: 'Chimes' },
-            { id: 'voice', name: 'Voice' },
-            { id: 'off', name: 'Off' },
-          ]}
-          onChange={(v) => setSettings({ sound: v })}
-        />
-      </Field>
-      <Toggle
-        title="Turn banners"
-        sub="Each turn also pops up as a notification (2 mi, 1 mi, ½ mi on the highway; 1,000 ft and 300 ft in town; and at the turn)"
-        checked={!!settings.banners}
-        onChange={async (v) => {
-          if (!v) return setSettings({ banners: false });
-          const res = await askBanners();
-          if (res === 'granted') {
-            setSettings({ banners: true });
-            banner('Turn banners are on', 'Each turn shows up here as it comes up.', 'test');
-          } else toast(res === 'unsupported' ? 'Banners need maps+ on your Home Screen, opened from there.' : 'Notifications are off for maps+. Turn them on in iPhone Settings → Notifications → maps+.');
-        }}
-      />
-      <Field label="While driving, check traffic and weather every">
-        <Seg
-          small
-          value={String(settings.checkEvery)}
-          options={[
-            { id: '2', name: '2 min' },
-            { id: '4', name: '4 min' },
-            { id: '8', name: '8 min' },
-          ]}
-          onChange={(v) => setSettings({ checkEvery: +v })}
-        />
-      </Field>
-
-      <p className="credits">
-        Routes, predicted traffic and places by TomTom. Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors via OpenFreeMap. Weather by Open-Meteo.
-      </p>
+            <Field label="Fuel you buy" hint="Used to compare gas prices.">
+              <Seg
+                small
+                value={settings.fuelType || 'REGULAR_UNLEADED'}
+                options={[
+                  { id: 'REGULAR_UNLEADED', name: 'Regular' },
+                  { id: 'MIDGRADE', name: 'Mid' },
+                  { id: 'PREMIUM', name: 'Premium' },
+                  { id: 'DIESEL', name: 'Diesel' },
+                ]}
+                onChange={(v) => setSettings({ fuelType: v })}
+              />
+            </Field>
+            <Field label="Tank size (gallons)" hint="Used to figure what a cheaper station saves you per fill-up.">
+              <input className="input" inputMode="numeric" value={settings.tankGallons || 14} onChange={(e) => setSettings({ tankGallons: +e.target.value.replace(/\D/g, '') || 0 })} />
+            </Field>
+          </>
+        )}
+        {page === 'driving' && (
+          <>
+            <Toggle title="Avoid tolls" checked={settings.avoidTolls} onChange={(v) => setSettings({ avoidTolls: v })} />
+            <Toggle title="Avoid highways" checked={settings.avoidHighways} onChange={(v) => setSettings({ avoidHighways: v })} />
+            <Toggle title="Avoid ferries" checked={settings.avoidFerries} onChange={(v) => setSettings({ avoidFerries: v })} />
+            <Field label="Turn alerts" hint={settings.sound === 'voice' ? 'iPhone pauses your music while a web app talks. Chimes play over it.' : 'Chimes play over your music without pausing it.'}>
+              <Seg
+                small
+                value={settings.sound || 'chime'}
+                options={[
+                  { id: 'chime', name: 'Chimes' },
+                  { id: 'voice', name: 'Voice' },
+                  { id: 'off', name: 'Off' },
+                ]}
+                onChange={(v) => setSettings({ sound: v })}
+              />
+            </Field>
+            <Toggle
+              title="Turn banners"
+              sub="Each turn also pops up as a notification (2 mi, 1 mi, ½ mi on the highway; 1,000 ft and 300 ft in town; and at the turn)"
+              checked={!!settings.banners}
+              onChange={async (v) => {
+                if (!v) return setSettings({ banners: false });
+                const res = await askBanners();
+                if (res === 'granted') {
+                  setSettings({ banners: true });
+                  banner('Turn banners are on', 'Each turn shows up here as it comes up.', 'test');
+                } else toast(res === 'unsupported' ? 'Banners need maps+ on your Home Screen, opened from there.' : 'Notifications are off for maps+. Turn them on in iPhone Settings → Notifications → maps+.');
+              }}
+            />
+            <Field label="While driving, check traffic and weather every">
+              <Seg
+                small
+                value={String(settings.checkEvery)}
+                options={[
+                  { id: '2', name: '2 min' },
+                  { id: '4', name: '4 min' },
+                  { id: '8', name: '8 min' },
+                ]}
+                onChange={(v) => setSettings({ checkEvery: +v })}
+              />
+            </Field>
+          </>
+        )}
+      </div>
     </Sheet>
     </>
   );
