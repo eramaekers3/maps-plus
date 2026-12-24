@@ -7,6 +7,8 @@
 //   in town            1,000 ft, 300 ft
 // and always one right at the turn, timed by your speed so it lands as you reach it.
 
+import { ask, isNative, tell } from './native.js';
+
 const MI = 1609.344;
 const FT = 0.3048;
 
@@ -43,11 +45,12 @@ if (typeof navigator !== 'undefined' && navigator.serviceWorker && navigator.ser
   navigator.serviceWorker.ready.then((r) => (reg = r)).catch(() => {});
 }
 
-export const bannersSupported = () => typeof window !== 'undefined' && 'Notification' in window;
-export const bannersAllowed = () => bannersSupported() && Notification.permission === 'granted';
+export const bannersSupported = () => isNative || (typeof window !== 'undefined' && 'Notification' in window);
+export const bannersAllowed = () => !isNative && bannersSupported() && Notification.permission === 'granted';
 
 /** Ask to show banners (call from a tap). Resolves 'granted', 'denied', 'default' or 'unsupported'. */
 export async function askBanners() {
+  if (isNative) return ask('push.ask').catch(() => 'default');
   if (!bannersSupported()) return 'unsupported';
   try {
     return await Notification.requestPermission();
@@ -58,6 +61,7 @@ export async function askBanners() {
 
 /** Show (or replace) the turn banner right away. */
 export function banner(title, body, tag = 'turn') {
+  if (isNative) return void tell('notify.set', { id: tag, title, body, sound: false });
   if (!bannersAllowed()) return;
   const opts = { body, tag, renotify: true, silent: true, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png' };
   try {

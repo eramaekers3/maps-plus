@@ -8,6 +8,7 @@ import { toast } from '../components/toast.js';
 import { LOOKS, PALETTES } from '../map/mapStyle.js';
 import { BRANDS } from '../lib/brands.js';
 import { askBanners, banner } from '../lib/alerts.js';
+import { isNative } from '../lib/native.js';
 import { Icon, Logo } from '../components/ui.jsx';
 
 export function SettingsSheet({ onClose }) {
@@ -119,7 +120,7 @@ export function SettingsSheet({ onClose }) {
             <Toggle title="Avoid tolls" checked={settings.avoidTolls} onChange={(v) => setSettings({ avoidTolls: v })} />
             <Toggle title="Avoid highways" checked={settings.avoidHighways} onChange={(v) => setSettings({ avoidHighways: v })} />
             <Toggle title="Avoid ferries" checked={settings.avoidFerries} onChange={(v) => setSettings({ avoidFerries: v })} />
-            <Field label="Turn alerts" hint={settings.sound === 'voice' ? 'iPhone pauses your music while a web app talks. Chimes play over it.' : 'Chimes play over your music without pausing it.'}>
+            <Field label="Turn alerts" hint={settings.sound === 'voice' ? (isNative ? 'Your music turns down while it talks. Chimes play over it.' : 'iPhone pauses your music while a web app talks. Chimes play over it.') : 'Chimes play over your music without pausing it.'}>
               <Seg
                 small
                 value={settings.sound || 'chime'}

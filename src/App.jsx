@@ -18,6 +18,7 @@ import { describe, placeOf } from './lib/recommend.js';
 import { dist, project, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
 import { dur, clock } from './lib/format.js';
 import { unlockSound, chime, speak, keepSoundReady } from './lib/sound.js';
+import { isNative, tell } from './lib/native.js';
 import { tiersFor, spoken, short, banner, askBanners, bannersSupported } from './lib/alerts.js';
 
 let seq = 1;
@@ -661,6 +662,35 @@ export default function App() {
     const t = setInterval(tick, 100);
     return () => clearInterval(t);
   }, [driving]);
+
+  // The iPhone app keeps the drive going when maps+ isn't on screen: it gets every route, and gives
+  // the alerts itself while you're in another app or the screen is off.
+  useEffect(() => {
+    if (!isNative || !driving || !r || !plan) return;
+    const to = plan.stops.slice(1);
+    tell('drive.update', {
+      route: { points: r.points, meters: r.meters, seconds: r.seconds, steps: r.steps },
+      stops: to.map((s, i) => ({ lat: s.lat, lon: s.lon, offset: r.legs[i] ? r.cum[r.legs[i].end] : r.meters })),
+      destination: to.length ? to[to.length - 1].name : '',
+      avoid,
+      sound,
+      banners: !!settings.banners,
+    });
+    // `avoid` is rebuilt every render; a change to it plans a new route, which lands here anyway.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [driving, r, plan, sound, settings.banners]);
+  useEffect(() => {
+    if (isNative && !driving) tell('drive.end');
+  }, [driving]);
+  // Back in maps+: carry on from here without repeating what was said while you were away.
+  useEffect(() => {
+    if (!isNative) return;
+    const back = () => {
+      if (document.visibilityState === 'visible') alertRef.current = { ...alertRef.current, offset: null, lastAt: performance.now() };
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
 
   const toggleBanners = async () => {
     if (settings.banners) {

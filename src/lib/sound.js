@@ -5,6 +5,8 @@
 // page's audio session set to "ambient" mix over your music instead, so chimes are the default
 // and spoken directions are opt-in.
 
+import { isNative, tell } from './native.js';
+
 let ctx = null;
 
 function ambient() {
@@ -59,6 +61,7 @@ export function keepSoundReady() {
  *   'arrive'  you're there
  */
 export function chime(kind = 'soon') {
+  if (isNative) return void tell('sound.chime', { kind });
   if (!ctx) return;
   ambient();
   if (ctx.state === 'suspended') ctx.resume();
@@ -71,6 +74,8 @@ export function chime(kind = 'soon') {
 
 /** Spoken prompt (pauses other audio on iPhone, so only when the person picks Voice). */
 export function speak(text) {
+  // The iPhone app turns your music down while it talks instead of stopping it.
+  if (isNative) return void tell('sound.speak', { text });
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
   speechSynthesis.speak(new SpeechSynthesisUtterance(text));

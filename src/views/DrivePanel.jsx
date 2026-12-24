@@ -1,3 +1,4 @@
+import { isNative } from '../lib/native.js';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, maneuverIcon } from '../components/ui.jsx';
 import { clock, dur, miles } from '../lib/format.js';
@@ -173,7 +174,7 @@ export default function DrivePanel({ remaining, meters, dest, ahead, checking, l
           <span className="ri"><Icon name={sound === 'off' ? 'mute' : 'volume'} size={18} /></span>
           <span className="rt">
             <b>Turn alerts: {sound === 'chime' ? 'Chimes' : sound === 'voice' ? 'Voice' : 'Off'}</b>
-            <small>{sound === 'chime' ? 'Soft tones over your music, more often on the highway' : sound === 'voice' ? 'Spoken, but pauses your music while talking' : 'Silent, watch the turn card'}</small>
+            <small>{sound === 'chime' ? 'Soft tones over your music, more often on the highway' : sound === 'voice' ? (isNative ? 'Spoken, with your music turned down while it talks' : 'Spoken, but pauses your music while talking') : 'Silent, watch the turn card'}</small>
           </span>
         </button>
         <button className="row" onClick={onBanners}>

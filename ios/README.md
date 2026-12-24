@@ -1,0 +1,26 @@
+# maps+ for iPhone
+
+A native app around the live site (maps-plus.vercel.app). Changes to the site show up here without a new build; only changes in
+this folder need one. The site talks to the phone through `src/lib/native.js`, which does nothing in Safari.
+
+- Location comes from the phone itself, and directions carry on with the screen off or another app open.
+- Turn alerts play over your music. The next turn shows on the Lock Screen and in the Dynamic Island.
+- `Shared/Route.swift` mirrors `src/lib/geo.js` and the alert timing in `src/App.jsx`. `Tests/drive.json` is a drive worked out by the
+  web code (`node ios/Tests/make-drive.mjs`); every build checks that the phone gives the same alerts at the same spots.
+
+## Getting it on your phone
+
+One time, with an Apple Developer membership:
+
+1. [App Store Connect](https://appstoreconnect.apple.com) → Users and Access → Integrations → App Store Connect API → make a
+   **Team key** with the **Admin** role and download the `.p8` file (Apple only lets you download it once).
+2. GitHub → this repo → Settings → Secrets and variables → Actions → add:
+   - `ASC_KEY_ID`: the key's ID
+   - `ASC_ISSUER_ID`: the Issuer ID above the list of keys
+   - `ASC_KEY_P8`: everything in the `.p8` file
+   - `APPLE_TEAM_ID`: from [your membership page](https://developer.apple.com/account)
+3. GitHub → Actions → iPhone app → Run workflow (on `main`). The first run registers `com.eramaekers.mapsplus` and then stops.
+4. App Store Connect → Apps → + → New App: iOS, any unused name, bundle ID `com.eramaekers.mapsplus`, any SKU.
+5. Run the workflow again. When it's done, add yourself under TestFlight → Internal Testing and open TestFlight on your phone.
+
+After that, any change to `ios/` on `main` builds and uploads by itself. TestFlight builds last 90 days.

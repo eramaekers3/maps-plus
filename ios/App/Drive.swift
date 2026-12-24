@@ -1,0 +1,217 @@
+import ActivityKit
+import CoreLocation
+import UIKit
+
+/// Keeps a drive going when maps+ isn't on screen: follows the route, gives the turn alerts,
+/// plans a new way if you leave it, and keeps the Lock Screen and Dynamic Island up to date.
+///
+/// The page starts it and hands over every route. While maps+ is open the page gives the alerts
+/// itself; this keeps count so nothing is said twice when you switch away.
+@MainActor
+final class Drive {
+    static let shared = Drive()
+    private struct Stop { var lat: Double; var lon: Double; var offset: Double }
+
+    private var route: Route?
+    private var stops: [Stop] = []
+    private var destination = ""
+    private var avoid: [String] = []
+    private var sound = "chime"
+    private var banners = false
+
+    private var alerts = TurnAlerts()
+    private var index = 0
+    private var along = 0.0
+    private var speed = 0.0
+    private var at = 0.0
+    private var offRoute = 0
+    private var rerouting = false
+    private var lastReroute = -100.0
+    private var timer: Timer?
+    private var activity: Activity<DriveAttributes>?
+    private var shown: DriveAttributes.ContentState?
+    private var shownAt = -100.0
+
+    private var clock: Double { ProcessInfo.processInfo.systemUptime }
+    private var away: Bool { UIApplication.shared.applicationState == .background }
+
+    func install(on web: Web) {
+        Location.shared.onFix = { fix in MainActor.assumeIsolated { self.moved(fix) } }
+        web.on("drive.update") { args in self.update(args); return nil }
+        web.on("drive.end") { _ in self.end(); return nil }
+        endOldActivities()
+    }
+
+    private func update(_ args: [String: Any]) {
+        guard let raw = args["route"] as? [String: Any], let next = Route(raw) else { return }
+        sound = args["sound"] as? String ?? "chime"
+        banners = args["banners"] as? Bool ?? false
+        avoid = args["avoid"] as? [String] ?? []
+        stops = (args["stops"] as? [[String: Any]] ?? []).compactMap {
+            guard let lat = $0["lat"] as? Double, let lon = $0["lon"] as? Double else { return nil }
+            return Stop(lat: lat, lon: lon, offset: ($0["offset"] as? NSNumber)?.doubleValue ?? next.meters)
+        }
+        let name = args["destination"] as? String ?? "Your destination"
+        if name != destination, activity != nil { closeActivity() }
+        destination = name
+        follow(next)
+        Location.shared.background = true
+        if timer == nil {
+            let t = Timer(timeInterval: 0.25, repeats: true) { _ in MainActor.assumeIsolated { self.tick() } }
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+        }
+        refresh(force: true)
+    }
+
+    private func follow(_ next: Route) {
+        // The same route again (a setting changed): keep your place in it.
+        let same = route.map { $0.points.count == next.points.count && $0.meters == next.meters } ?? false
+        route = next
+        if same { return }
+        alerts = TurnAlerts()
+        index = 0
+        along = 0
+        at = clock
+        offRoute = 0
+        if let fix = Location.shared.manager.location { place(fix) }
+    }
+
+    func end() {
+        timer?.invalidate()
+        timer = nil
+        route = nil
+        Location.shared.background = false
+        closeActivity()
+    }
+
+    private func place(_ fix: CLLocation) {
+        guard let route else { return }
+        let spot = route.project((fix.coordinate.longitude, fix.coordinate.latitude), hint: index)
+        speed = max(0, fix.speed)
+        if spot.meters > 60 {
+            if fix.horizontalAccuracy < 50 { offRoute += 1 }
+            return
+        }
+        offRoute = 0
+        if spot.index >= index - 3 {
+            index = spot.index
+            along = spot.along
+            at = clock
+        }
+    }
+
+    private func moved(_ fix: CLLocation) {
+        guard let route else { return }
+        place(fix)
+        // The page handles arriving and new routes while it's open.
+        guard away else { return }
+        let here = (lon: fix.coordinate.longitude, lat: fix.coordinate.latitude)
+        if index >= route.points.count - 5, let last = route.points.last, Route.distance(here, last) < 80 {
+            give(TurnAlerts.Alert(say: "You have arrived.", kind: "arrive", title: "You’ve arrived", body: destination))
+            end()
+            return
+        }
+        if offRoute >= 4 { reroute(from: here) }
+    }
+
+    private func tick() {
+        guard let route else { return }
+        let here = along + speed * min(3, clock - at)
+        if offRoute == 0, let alert = alerts.check(route: route, along: here, speed: speed, voice: sound == "voice", clock: clock), away {
+            give(alert)
+        }
+        refresh()
+    }
+
+    private func give(_ alert: TurnAlerts.Alert) {
+        if sound == "voice" { Sounds.shared.speak(alert.say) } else if sound == "chime" { Sounds.shared.chime(alert.kind) }
+        if banners { Task { try? await Notices.show(id: "turn", title: alert.title, body: alert.body, sound: false) } }
+    }
+
+    // Quietly plans a new way from here, through the same server the page uses.
+    private func reroute(from here: (lon: Double, lat: Double)) {
+        guard !rerouting, clock - lastReroute > 12, let old = route else { return }
+        let left = stops.filter { $0.offset > along + 30 }
+        guard !left.isEmpty else { return }
+        rerouting = true
+        lastReroute = clock
+        Task {
+            defer { rerouting = false }
+            var request = URLRequest(url: AppConfig.url.appending(path: "api/route"), timeoutInterval: 15)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let points = [["lat": here.lat, "lon": here.lon]] + left.map { ["lat": $0.lat, "lon": $0.lon] }
+            request.httpBody = try? JSONSerialization.data(withJSONObject: ["points": points, "alternatives": false, "avoid": avoid])
+            guard let (data, _) = try? await URLSession.shared.data(for: request),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let raw = (json["routes"] as? [[String: Any]])?.first, let next = Route(raw),
+                  // The page may have ended the drive or changed the route while this was loading.
+                  let current = route, current.meters == old.meters, away else { return }
+            let legs = raw["legs"] as? [[String: Any]] ?? []
+            stops = left.enumerated().map { i, stop in
+                var stop = stop
+                let end = i < legs.count ? (legs[i]["end"] as? NSNumber)?.intValue : nil
+                stop.offset = end.flatMap { next.cum.indices.contains($0) ? next.cum[$0] : nil } ?? next.meters
+                return stop
+            }
+            follow(next)
+            refresh(force: true)
+        }
+    }
+
+    // MARK: Lock Screen and Dynamic Island
+
+    private func refresh(force: Bool = false) {
+        guard let route, force || clock - shownAt >= 1.5 else { return }
+        let here = min(route.meters, along + speed * min(3, clock - at))
+        guard let step = route.turns.first(where: { $0.offset > here + 8 }) ?? route.turns.last else { return }
+        let left = max(0, route.meters - here)
+        let seconds = max(0, route.seconds - route.time(at: here))
+        var state = DriveAttributes.ContentState(
+            distance: TurnAlerts.short(max(0, step.offset - here)),
+            turn: step.arrives ? "Arrive at \(destination)" : step.msg,
+            street: step.arrives ? destination : step.street,
+            symbol: Self.symbol(step.maneuver),
+            arrive: Date().addingTimeInterval(seconds),
+            milesLeft: (left / TurnAlerts.mile * 10).rounded() / 10
+        )
+        // Hold the arrival time still until it moves by half a minute.
+        if let shown, abs(shown.arrive.timeIntervalSince(state.arrive)) < 30 { state.arrive = shown.arrive }
+        guard state != shown else { return }
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(300))
+        if let activity {
+            Task { await activity.update(content) }
+        } else if !away, ActivityAuthorizationInfo().areActivitiesEnabled {
+            activity = try? Activity.request(attributes: DriveAttributes(destination: destination), content: content)
+        }
+        shown = state
+        shownAt = clock
+    }
+
+    private func closeActivity() {
+        let old = activity
+        activity = nil
+        shown = nil
+        Task { await old?.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    /// Left over from a drive that was cut off (the app was closed).
+    private func endOldActivities() {
+        for old in Activity<DriveAttributes>.activities { Task { await old.end(nil, dismissalPolicy: .immediate) } }
+    }
+
+    private static func symbol(_ maneuver: String) -> String {
+        let m = maneuver
+        if m.contains("ARRIVE") { return "flag.checkered" }
+        if m.contains("WAYPOINT") { return "mappin.circle.fill" }
+        if m.contains("UTURN") || m.contains("U_TURN") { return "arrow.uturn.left" }
+        if m.contains("ROUNDABOUT") { return "arrow.triangle.turn.up.right.circle.fill" }
+        if m.hasPrefix("KEEP_") || m.hasPrefix("BEAR_") || m.contains("EXIT") || m.contains("ENTER") || m.contains("MOTORWAY") {
+            return m.contains("LEFT") ? "arrow.up.left" : "arrow.up.right"
+        }
+        if m.contains("LEFT") { return "arrow.turn.up.left" }
+        if m.contains("RIGHT") { return "arrow.turn.up.right" }
+        return "arrow.up"
+    }
+}

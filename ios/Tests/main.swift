@@ -1,0 +1,36 @@
+import Foundation
+
+// Checks the phone's directions math against drive.json, which the web app's code made.
+let json = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))) as! [String: Any]
+var failed = 0
+func check(_ ok: Bool, _ what: String) { if !ok { failed += 1; print("::error::\(what)") } }
+func num(_ v: Any?) -> Double { (v as! NSNumber).doubleValue }
+
+let route = Route(json["route"] as! [String: Any])!
+let turns = json["turns"] as! [String]
+check(route.turns.map(\.msg) == turns, "turns differ: \(route.turns.map(\.msg)) vs \(turns)")
+
+for s in json["spots"] as! [[String: Any]] {
+    let p = s["p"] as! [Double]
+    let spot = route.project((p[0], p[1]), hint: 0)
+    check(spot.index == Int(num(s["index"])) && abs(spot.meters - num(s["meters"])) < 0.5 && abs(spot.along - num(s["along"])) < 0.5, "spot \(p): \(spot) vs \(s)")
+    if spot.meters < 60 { check(abs(route.time(at: spot.along) - num(s["time"])) < 3, "time at \(p): \(route.time(at: spot.along)) vs \(s["time"]!)") }
+}
+
+let speeds = json["speeds"] as! [[Double]]
+var alerts = TurnAlerts(), got: [(Double, TurnAlerts.Alert)] = []
+var here = 0.0, clock = 0.0
+while here < route.meters - 10 {
+    let speed = speeds.first { here < $0[0] }![1]
+    here += speed * 0.25
+    if let a = alerts.check(route: route, along: here, speed: speed, voice: false, clock: clock) { got.append((clock, a)) }
+    clock += 0.25
+}
+let want = json["alerts"] as! [[String: Any]]
+check(got.count == want.count, "\(got.count) alerts, expected \(want.count)")
+for (g, w) in zip(got, want) {
+    let same = g.0 == num(w["clock"]) && g.1.say == w["say"] as? String && g.1.kind == w["kind"] as? String && g.1.title == w["title"] as? String && g.1.body == w["body"] as? String
+    check(same, "at \(g.0)s \(g.1) vs \(w)")
+}
+print(failed == 0 ? "All \(want.count) alerts and \(turns.count) turns match" : "\(failed) didn't match")
+exit(failed == 0 ? 0 : 1)
