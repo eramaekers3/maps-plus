@@ -8,7 +8,7 @@ enum AppConfig {
 }
 
 enum Features {
-    static func install(on web: Web) {
+    @MainActor static func install(on web: Web) {
         // The site makes its page taller to make up for how home-screen apps are measured. Here
         // the page already gets the whole screen.
         web.inject("""
@@ -24,5 +24,5 @@ enum Features {
         Sounds.install(on: web)
         Drive.shared.install(on: web)
     }
-    static func becameActive() {}
+    @MainActor static func becameActive() {}
 }

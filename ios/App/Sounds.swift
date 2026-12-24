@@ -7,7 +7,7 @@ final class Sounds: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate
     private let voice = AVSpeechSynthesizer()
     private var player: AVAudioPlayer?
 
-    static func install(on web: Web) {
+    @MainActor static func install(on web: Web) {
         shared.voice.delegate = shared
         web.on("sound.chime") { args in shared.chime(args["kind"] as? String ?? "soon"); return nil }
         web.on("sound.speak") { args in shared.speak(args["text"] as? String ?? ""); return nil }
