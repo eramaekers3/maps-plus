@@ -26,7 +26,6 @@ struct GoTo: AppIntent {
 struct GoEntry: TimelineEntry {
     var date: Date
     var snap: GoSnap?
-    var tint: Color { Color(hex: snap?.accent, or: Look.tint) }
 }
 struct GoProvider: TimelineProvider {
     func placeholder(in context: Context) -> GoEntry { GoEntry(date: .now, snap: .sample) }
@@ -56,29 +55,33 @@ struct HomeWidget: Widget {
 
 struct GoWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var mode
     let entry: GoEntry
     var body: some View {
         if family == .accessoryCircular {
             ZStack { AccessoryWidgetBackground(); Image(systemName: "magnifyingglass").font(.title2.weight(.semibold)).widgetAccentable() }
                 .widgetURL(URL(string: "plus://open/#search")).containerBackground(.clear, for: .widget).accessibilityLabel("Search maps+")
         } else {
-            GoFace(entry: entry, wide: family == .systemMedium).containerBackground(Look.background, for: .widget)
+            let theme = Theme.saved
+            GoFace(entry: entry, wide: family == .systemMedium).themed(theme, mode == .fullColor ? .page : .dark).containerBackground(for: .widget) { Backdrop(theme: theme) }
         }
     }
 }
 
 struct GoFace: View {
+    @Environment(\.paint) private var paint
     let entry: GoEntry
     let wide: Bool
 
     private func icon(_ kind: String) -> String { ["home": "house.fill", "work": "briefcase.fill", "fav": "heart.fill", "trip": "point.topleft.down.to.point.bottomright.curvepath.fill"][kind] ?? "clock.fill" }
-    private func color(_ kind: String) -> Color {
+    /// The same colors as on the app's home card.
+    private func color(_ kind: String) -> RGB {
         switch kind {
-        case "home": Color(red: 0.49, green: 0.77, blue: 1)
-        case "work": Color(red: 0.95, green: 0.72, blue: 0.5)
-        case "fav": Color(red: 1, green: 0.53, blue: 0.72)
-        case "trip": entry.tint
-        default: Color(red: 0.72, green: 0.74, blue: 0.76)
+        case "home": paint.extra("home", paint.accent)
+        case "work": paint.extra("work", paint.accent)
+        case "fav": RGB(0xff4f7b)
+        case "trip": paint.accent
+        default: paint.muted
         }
     }
 
@@ -87,25 +90,26 @@ struct GoFace: View {
         VStack(spacing: wide ? 14 : 10) {
             Button(intent: GoTo("search")) {
                 HStack(spacing: 7) {
-                    Image(systemName: "magnifyingglass").fontWeight(.semibold).foregroundStyle(entry.tint)
-                    Text("Where to?").foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                    Image(systemName: "magnifyingglass").fontWeight(.semibold).foregroundStyle(paint.tintWord)
+                    Text("Where to?").foregroundStyle(paint.muted.color).lineLimit(1)
                     Spacer(minLength: 0)
                 }
-                .font(.system(size: wide ? 16 : 15, weight: .medium, design: .rounded))
+                .font(paint.body(wide ? 16 : 15))
                 .padding(.horizontal, 13)
                 .frame(height: 42)
-                .background(.white.opacity(0.1), in: Capsule())
+                .background(paint.button, in: paint.pill)
             }
             .buttonStyle(.plain)
             if places.isEmpty {
-                Text(entry.snap == nil ? "Open maps+ once to fill this in" : "Save Home and Work in maps+").font(.system(size: 13, weight: .medium, design: .rounded)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center).frame(maxHeight: .infinity)
+                Text(entry.snap == nil ? "Open maps+ once to fill this in" : "Save Home and Work in maps+").font(paint.body(13)).foregroundStyle(paint.muted.color).multilineTextAlignment(.center).frame(maxHeight: .infinity)
             } else {
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(Array(places.enumerated()), id: \.offset) { _, p in
+                        let c = color(p.kind)
                         Button(intent: GoTo("go=\(p.go)")) {
                             VStack(spacing: 5) {
-                                Image(systemName: icon(p.kind)).font(.system(size: 19, weight: .semibold)).foregroundStyle(color(p.kind)).frame(width: 46, height: 46).background(color(p.kind).opacity(0.18), in: Circle()).widgetAccentable()
-                                Text(p.name).font(.system(size: 12.5, weight: .semibold, design: .rounded)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+                                Image(systemName: icon(p.kind)).font(.system(size: 19, weight: .semibold)).foregroundStyle(paint.word(c)).frame(width: 46, height: 46).background(c.color.opacity(paint.dark ? 0.24 : 0.2), in: Circle()).widgetAccentable()
+                                Text(p.name).font(paint.body(12.5, strong: true)).foregroundStyle(paint.ink.color).lineLimit(1).minimumScaleFactor(0.8)
                             }
                             .frame(maxWidth: .infinity)
                         }

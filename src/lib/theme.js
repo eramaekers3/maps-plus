@@ -2,7 +2,8 @@
 // Saved on this phone right away and on your account, so it follows you to other devices.
 import { useEffect, useSyncExternalStore } from 'react';
 import { supabase } from '../supabase.js';
-import { LOOK_DEFAULTS, applyLook, lookById, readable } from './looks.js';
+import { tell } from './native.js';
+import { LOOK_DEFAULTS, applyLook, fontFor, lookById, readable } from './looks.js';
 
 export const ACCENTS = [
   { id: 'route', name: 'Route blue', hex: '#4a9dff' },
@@ -116,6 +117,13 @@ export function useApplyTheme() {
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
   }, [t]);
+  // The iPhone app's widgets, Lock Screen cards and watch follow along (ios/, Theme.swift).
+  const pal = (PALETTES.find((p) => p.id === (t.palette || DEFAULT.palette)) || PALETTES[0]).c;
+  const native = JSON.stringify({ look: lookById(t.look).id, mode: t.mode, accent: mainColor(t), font: fontFor(t).id, corners: t.corners, backdrop: t.backdrop, more: { home: pal ? pal.c2 : t.accent, work: pal ? pal.c4 : t.accent } });
+  useEffect(() => {
+    const wait = setTimeout(() => tell('theme.set', { theme: JSON.parse(native) }), 400);
+    return () => clearTimeout(wait);
+  }, [native]);
 }
 
 /** The main color in use (route line, Go button). */

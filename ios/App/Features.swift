@@ -24,6 +24,7 @@ enum Features {
         Sounds.install(on: web)
         Drive.shared.install(on: web)
         WidgetBridge.install(on: web)
+        ThemeBridge.install(on: web) { _ in Drive.shared.restyle() }
         GoTo.open = { web.open(path: "/#\($0)") }
     }
     @MainActor static func becameActive() {}

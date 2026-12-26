@@ -17,6 +17,8 @@ struct DriveAttributes: ActivityAttributes {
         var then: String
         /// How much of the trip is behind you, 0 to 1.
         var part: Double
+        /// The app's look when it was last updated.
+        var theme: Theme?
     }
     var destination: String
 }

@@ -84,6 +84,9 @@ final class Drive {
         if let fix = Location.shared.manager.location { place(fix) }
     }
 
+    /// A new look: draws the card again.
+    func restyle() { refresh(force: true) }
+
     func end() {
         timer?.invalidate()
         timer = nil
@@ -186,7 +189,8 @@ final class Drive {
             milesLeft: (left / TurnAlerts.mile * 10).rounded() / 10,
             short: step.arrives ? destination : step.short,
             then: after?.then ?? "",
-            part: ((driven + here) / max(1, driven + route.meters) * 100).rounded() / 100
+            part: ((driven + here) / max(1, driven + route.meters) * 100).rounded() / 100,
+            theme: ThemeBridge.now
         )
         // Hold the arrival time still until it moves by half a minute.
         if let shown, abs(shown.arrive.timeIntervalSince(state.arrive)) < 30 { state.arrive = shown.arrive }
