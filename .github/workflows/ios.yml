@@ -5,7 +5,7 @@
 name: iPhone app
 on:
   push:
-    branches: [main, iphone-app]
+    branches: [drive-picture]
     paths: [ios/**, .github/workflows/ios.yml]
   workflow_dispatch:
 permissions:
@@ -75,6 +75,7 @@ jobs:
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for r in sorted(d) if 'iOS' in r for x in d[r] if x['name'].startswith('iPhone')][-1])")
           xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b >/dev/null
           xcrun simctl install "$id" build/dd/Build/Products/Debug-iphonesimulator/Plus.app
+          xcrun simctl privacy "$id" grant location com.eramaekers.mapsplus || true
           xcrun simctl launch "$id" com.eramaekers.mapsplus
           sleep 60
           xcrun simctl io "$id" screenshot build/screen.png
@@ -83,7 +84,6 @@ jobs:
           sips -s format jpeg -s formatOptions 60 -Z 1100 build/screen.png --out build/small.jpg >/dev/null
           echo "SCREEN:$(base64 -i build/small.jpg | tr -d '\n')"
           # The Lock Screen cards, with made-up numbers.
-          xcrun simctl privacy "$id" grant location com.eramaekers.mapsplus || true
           SIMCTL_CHILD_PLUS_CARD=1 xcrun simctl launch --terminate-running-process "$id" com.eramaekers.mapsplus
           sleep 20
           xcrun simctl io "$id" screenshot build/card.png
@@ -100,7 +100,7 @@ jobs:
   testflight:
     needs: [keys, check]
     # On iphone-app this is a practice run: it makes the release build but sends nothing.
-    if: github.ref != 'refs/heads/main' || needs.keys.outputs.ready == 'yes'
+    if: false
     runs-on: macos-15-intel
     timeout-minutes: 40
     env:
