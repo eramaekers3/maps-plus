@@ -81,6 +81,8 @@ struct CardPreview: View {
         VStack(spacing: 24) {
             DriveCard(destination: "Home", state: Self.demo).padding(16).background(Look.background, in: RoundedRectangle(cornerRadius: 26))
             DriveIsland(state: Self.demo).padding(16).background(.black, in: RoundedRectangle(cornerRadius: 40))
+            GoFace(entry: GoEntry(date: .now, snap: .sample), wide: true).frame(width: 332, height: 138).padding(16).background(Look.background, in: RoundedRectangle(cornerRadius: 26))
+            GoFace(entry: GoEntry(date: .now, snap: .sample), wide: false).frame(width: 138, height: 138).padding(16).background(Look.background, in: RoundedRectangle(cornerRadius: 26))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 12)

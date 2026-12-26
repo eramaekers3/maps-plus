@@ -7,6 +7,7 @@ this folder need one. The site talks to the phone through `src/lib/native.js`, w
 - Turn alerts play over your music. The next turn shows on the Lock Screen and in the Dynamic Island.
 - `Shared/Route.swift` mirrors `src/lib/geo.js` and the alert timing in `src/App.jsx`. `Tests/drive.json` is a drive worked out by the
   web code (`node ios/Tests/make-drive.mjs`); every build checks that the phone gives the same alerts at the same spots.
+- Widgets: search and one-tap directions to your places (`Shared/GoWidgets.swift`, fed by `src/lib/widget.js`).
 
 ## Getting it on your phone
 

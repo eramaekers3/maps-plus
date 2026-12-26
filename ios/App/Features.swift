@@ -23,6 +23,8 @@ enum Features {
         Location.shared.install(on: web)
         Sounds.install(on: web)
         Drive.shared.install(on: web)
+        WidgetBridge.install(on: web)
+        GoTo.open = { web.open(path: "/#\($0)") }
     }
     @MainActor static func becameActive() {}
 }

@@ -4,7 +4,11 @@ import WidgetKit
 
 @main
 struct Widgets: WidgetBundle {
-    var body: some Widget { DriveWidget() }
+    var body: some Widget {
+        GoWidget()
+        HomeWidget()
+        DriveWidget()
+    }
 }
 
 struct DriveWidget: Widget {

@@ -19,6 +19,7 @@ import { dist, project, indexAtTime, indexAtMeters, slice, overlap } from './lib
 import { dur, clock } from './lib/format.js';
 import { unlockSound, chime, speak, keepSoundReady } from './lib/sound.js';
 import { isNative, tell } from './lib/native.js';
+import { target, useWidgetFeed } from './lib/widget.js';
 import { tiersFor, spoken, short, banner, askBanners, bannersSupported } from './lib/alerts.js';
 
 let seq = 1;
@@ -844,6 +845,38 @@ export default function App() {
     setPanel('plan');
     setDetent('half');
   };
+
+  /* ---------- The iPhone app's widgets ---------- */
+  useWidgetFeed({ places, trips, recents, accent: mainColor(theme) });
+  const [tapped, setTapped] = useState(null); // a widget's link, until it's been followed
+  useEffect(() => {
+    const read = () => {
+      if (!/^#(search$|go=)/.test(window.location.hash)) return;
+      setTapped({ hash: window.location.hash, at: Date.now() });
+      history.replaceState(null, '', window.location.pathname); // so the same one works twice
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+  useEffect(() => {
+    if (!tapped) return;
+    const follow = () => {
+      setTapped(null);
+      if (driving) return; // never pull you out of a drive
+      const t = target(tapped.hash, { places, trips, recents });
+      if (!t) return;
+      if (t.search) openSearch();
+      else if (t.trip) openTrip(t.trip);
+      else if (t.place) (posRef.current ? startDirections : showPlace)(t.place);
+      else toast('That place isn’t saved anymore');
+    };
+    // Directions start from where you are, so give a fresh launch a moment to find out.
+    if (pos || tapped.hash === '#search') return void follow();
+    const t = setTimeout(follow, 6000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tapped, !!pos]);
 
   /* ---------- Map markers ---------- */
   const markers = useMemo(() => {

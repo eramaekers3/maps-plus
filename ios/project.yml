@@ -30,6 +30,7 @@ targets:
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: { UIColorName: Launch }
+        KeychainGroup: "$(AppIdentifierPrefix)com.eramaekers.mapsplus.shared"
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false }
         NSLocationWhenInUseUsageDescription: "Shows where you are on the map, and gives directions while you drive."
@@ -39,6 +40,7 @@ targets:
       path: build/App.entitlements
       properties:
         aps-environment: development
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.eramaekers.mapsplus.shared"] # shared with the widgets
     dependencies:
       - target: PlusWidgets
   PlusWidgets:
@@ -56,3 +58,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+        KeychainGroup: "$(AppIdentifierPrefix)com.eramaekers.mapsplus.shared"
+    entitlements:
+      path: build/Widgets.entitlements
+      properties:
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.eramaekers.mapsplus.shared"]
