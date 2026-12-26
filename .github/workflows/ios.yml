@@ -69,6 +69,7 @@ jobs:
           sips -s format jpeg -s formatOptions 60 -Z 1100 build/screen.png --out build/small.jpg >/dev/null
           echo "SCREEN:$(base64 -i build/small.jpg | tr -d '\n')"
           # The Lock Screen cards, with made-up numbers.
+          xcrun simctl privacy "$id" grant location com.eramaekers.mapsplus || true
           SIMCTL_CHILD_PLUS_CARD=1 xcrun simctl launch --terminate-running-process "$id" com.eramaekers.mapsplus
           sleep 20
           xcrun simctl io "$id" screenshot build/card.png
