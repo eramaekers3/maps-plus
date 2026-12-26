@@ -32,5 +32,8 @@ for (g, w) in zip(got, want) {
     let same = g.0 == num(w["clock"]) && g.1.say == w["say"] as? String && g.1.kind == w["kind"] as? String && g.1.title == w["title"] as? String && g.1.body == w["body"] as? String
     check(same, "at \(g.0)s \(g.1) vs \(w)")
 }
+let shorts = route.turns.map(\.short)
+check(shorts == ["Leave from O St", "Left on 27th St", "Onto I-80", "Take exit 409", "Left on Oak Rd", "Right on 3rd St", "Left on Elm St", "Arrive"], "short turns: \(shorts)")
+check(route.turns[1].then == "Then left on 27th St", "then: \(route.turns[1].then)")
 print(failed == 0 ? "All \(want.count) alerts and \(turns.count) turns match" : "\(failed) didn't match")
 exit(failed == 0 ? 0 : 1)

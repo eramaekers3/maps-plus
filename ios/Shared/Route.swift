@@ -12,6 +12,19 @@ struct Route {
         var type: String
         var roads: [String]
         var arrives: Bool { maneuver.contains("ARRIVE") }
+        /// "Right on Pine Lake Rd": the turn, short enough for the Lock Screen.
+        var short: String {
+            if arrives { return "Arrive" }
+            let m = maneuver
+            if street.isEmpty || m.contains("EXIT") || m.contains("ROUNDABOUT") || m.contains("WAYPOINT") { return msg }
+            if m.contains("UTURN") || m.contains("U_TURN") { return "U-turn on \(street)" }
+            if m.contains("MOTORWAY") || m.contains("ENTER") { return "Onto \(street)" }
+            let side = m.contains("LEFT") ? "left" : m.contains("RIGHT") ? "right" : ""
+            if side.isEmpty { return msg }
+            return m.hasPrefix("KEEP_") || m.hasPrefix("BEAR_") ? "Keep \(side) for \(street)" : "\(side.capitalized) on \(street)"
+        }
+        /// "Then left on 40th St"
+        var then: String { "Then " + short.prefix(1).lowercased() + short.dropFirst() }
     }
     struct Spot {
         var index: Int

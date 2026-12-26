@@ -22,6 +22,8 @@ final class Drive {
     private var alerts = TurnAlerts()
     private var index = 0
     private var along = 0.0
+    /// Driven on routes before this one, so the bar doesn't start over at a reroute.
+    private var driven = 0.0
     private var speed = 0.0
     private var at = 0.0
     private var offRoute = 0
@@ -52,7 +54,11 @@ final class Drive {
             return Stop(lat: lat, lon: lon, offset: ($0["offset"] as? NSNumber)?.doubleValue ?? next.meters)
         }
         let name = args["destination"] as? String ?? "Your destination"
-        if name != destination, activity != nil { closeActivity() }
+        if name != destination {
+            driven = 0
+            along = 0
+            if activity != nil { closeActivity() }
+        }
         destination = name
         follow(next)
         Location.shared.background = true
@@ -67,6 +73,7 @@ final class Drive {
     private func follow(_ next: Route) {
         // The same route again (a setting changed): keep your place in it.
         let same = route.map { $0.points.count == next.points.count && $0.meters == next.meters } ?? false
+        if !same, route != nil { driven += along }
         route = next
         if same { return }
         alerts = TurnAlerts()
@@ -81,6 +88,7 @@ final class Drive {
         timer?.invalidate()
         timer = nil
         route = nil
+        driven = 0
         Location.shared.background = false
         closeActivity()
     }
@@ -166,6 +174,7 @@ final class Drive {
         guard let route, force || clock - shownAt >= 1.5 else { return }
         let here = min(route.meters, along + speed * min(3, clock - at))
         guard let step = route.turns.first(where: { $0.offset > here + 8 }) ?? route.turns.last else { return }
+        let after = route.turns.first { $0.offset > step.offset }
         let left = max(0, route.meters - here)
         let seconds = max(0, route.seconds - route.time(at: here))
         var state = DriveAttributes.ContentState(
@@ -174,7 +183,10 @@ final class Drive {
             street: step.arrives ? destination : step.street,
             symbol: Self.symbol(step.maneuver),
             arrive: Date().addingTimeInterval(seconds),
-            milesLeft: (left / TurnAlerts.mile * 10).rounded() / 10
+            milesLeft: (left / TurnAlerts.mile * 10).rounded() / 10,
+            short: step.arrives ? destination : step.short,
+            then: after?.then ?? "",
+            part: ((driven + here) / max(1, driven + route.meters) * 100).rounded() / 100
         )
         // Hold the arrival time still until it moves by half a minute.
         if let shown, abs(shown.arrive.timeIntervalSince(state.arrive)) < 30 { state.arrive = shown.arrive }

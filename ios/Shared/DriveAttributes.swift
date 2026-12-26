@@ -11,6 +11,12 @@ struct DriveAttributes: ActivityAttributes {
         var symbol: String
         var arrive: Date
         var milesLeft: Double
+        /// "Right on Pine Lake Rd"
+        var short: String
+        /// "Then left on 40th St"
+        var then: String
+        /// How much of the trip is behind you, 0 to 1.
+        var part: Double
     }
     var destination: String
 }
