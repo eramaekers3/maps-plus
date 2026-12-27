@@ -25,13 +25,26 @@ struct DriveWidget: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) { DriveIsland(state: context.state).padding(.horizontal, 6).themed(theme, .dark) }
             } compactLeading: {
-                Image(systemName: context.state.symbol).fontWeight(.bold).foregroundStyle(paint.tint)
+                HStack(spacing: 5) {
+                    Image(systemName: context.state.symbol).fontWeight(.bold).foregroundStyle(paint.tint)
+                    // Close to the turn it widens: arrow and distance here, the street on the right.
+                    if wide(context.state) { distance(context.state, paint) }
+                }
             } compactTrailing: {
-                Text(context.state.distance).font(paint.body(15, strong: true)).monospacedDigit()
+                if wide(context.state) {
+                    Text(context.state.street).font(paint.body(15, strong: true)).lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: 96)
+                } else {
+                    distance(context.state, paint)
+                }
             } minimal: {
                 Image(systemName: context.state.symbol).fontWeight(.bold).foregroundStyle(paint.tint)
             }
             .keylineTint(paint.tint)
         }
+    }
+
+    private func wide(_ s: DriveAttributes.ContentState) -> Bool { s.near == true && !s.street.isEmpty }
+    private func distance(_ s: DriveAttributes.ContentState, _ paint: Paint) -> some View {
+        Text(s.distance).font(paint.body(15, strong: true)).monospacedDigit().lineLimit(1).fixedSize()
     }
 }

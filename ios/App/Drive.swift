@@ -135,9 +135,22 @@ final class Drive {
         refresh()
     }
 
+    /// How far to the next turn, right now.
+    private var toTurn: Double {
+        guard let route else { return .infinity }
+        let here = along + speed * min(3, clock - at)
+        return (route.turns.first { $0.offset > here + 8 }?.offset ?? .infinity) - here
+    }
+    /// Close enough to the turn for the small Dynamic Island to widen: about half a minute.
+    private var near: Bool { toTurn <= max(300, speed * 30) }
+
     private func give(_ alert: TurnAlerts.Alert) {
         if sound == "voice" { Sounds.shared.speak(alert.say) } else if sound == "chime" { Sounds.shared.chime(alert.kind) }
-        if banners { Task { try? await Notices.show(id: "turn", title: alert.title, body: alert.body, sound: false) } }
+        // The Dynamic Island opens up for a turn that's coming up (a banner on phones without one),
+        // which takes the place of a notification.
+        if activity != nil, alert.kind != "arrive" {
+            if alert.kind != "after" || near { refresh(force: true, pop: alert) }
+        } else if banners { Task { try? await Notices.show(id: "turn", title: alert.title, body: alert.body, sound: false) } }
     }
 
     // Quietly plans a new way from here, through the same server the page uses.
@@ -173,7 +186,7 @@ final class Drive {
 
     // MARK: Lock Screen and Dynamic Island
 
-    private func refresh(force: Bool = false) {
+    private func refresh(force: Bool = false, pop: TurnAlerts.Alert? = nil) {
         guard let route, force || clock - shownAt >= 1.5 else { return }
         let here = min(route.meters, along + speed * min(3, clock - at))
         guard let step = route.turns.first(where: { $0.offset > here + 8 }) ?? route.turns.last else { return }
@@ -183,26 +196,34 @@ final class Drive {
         var state = DriveAttributes.ContentState(
             distance: TurnAlerts.short(max(0, step.offset - here)),
             turn: step.arrives ? "Arrive at \(destination)" : step.msg,
-            street: step.arrives ? destination : step.street,
+            street: step.arrives ? destination : Words.oneName(step.street),
             symbol: Self.symbol(step.maneuver),
             arrive: Date().addingTimeInterval(seconds),
             milesLeft: (left / TurnAlerts.mile * 10).rounded() / 10,
-            short: step.arrives ? destination : step.short,
+            short: step.arrives ? destination : Self.short(step, Words.count(step, here: here, speed: speed)),
             then: after?.then ?? "",
             part: ((driven + here) / max(1, driven + route.meters) * 100).rounded() / 100,
-            theme: ThemeBridge.now
+            theme: ThemeBridge.now,
+            near: near
         )
         // Hold the arrival time still until it moves by half a minute.
         if let shown, abs(shown.arrive.timeIntervalSince(state.arrive)) < 30 { state.arrive = shown.arrive }
-        guard state != shown else { return }
+        guard state != shown || pop != nil else { return }
         let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(300))
         if let activity {
-            Task { await activity.update(content) }
+            // Silent: maps+ says or chimes the turn itself.
+            let open = pop.map { AlertConfiguration(title: "\($0.title)", body: "\($0.body)", sound: .named("quiet.wav")) }
+            Task { await activity.update(content, alertConfiguration: open) }
         } else if !away, ActivityAuthorizationInfo().areActivitiesEnabled {
             activity = try? Activity.request(attributes: DriveAttributes(destination: destination), content: content)
         }
         shown = state
         shownAt = clock
+    }
+
+    /// "2nd right on John St" once it can be counted.
+    private static func short(_ step: Route.Step, _ n: Int) -> String {
+        n > 0 ? String(Words.action(step, n).dropFirst("take the ".count)) : step.short
     }
 
     private func closeActivity() {

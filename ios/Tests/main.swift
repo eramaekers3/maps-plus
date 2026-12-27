@@ -18,22 +18,25 @@ for s in json["spots"] as! [[String: Any]] {
 }
 
 let speeds = json["speeds"] as! [[Double]]
-var alerts = TurnAlerts(), got: [(Double, TurnAlerts.Alert)] = []
-var here = 0.0, clock = 0.0
-while here < route.meters - 10 {
-    let speed = speeds.first { here < $0[0] }![1]
-    here += speed * 0.25
-    if let a = alerts.check(route: route, along: here, speed: speed, voice: false, clock: clock) { got.append((clock, a)) }
-    clock += 0.25
+for (voice, key) in [(false, "alerts"), (true, "voice")] {
+    var alerts = TurnAlerts(), got: [(Double, TurnAlerts.Alert)] = []
+    var here = 0.0, clock = 0.0
+    while here < route.meters - 10 {
+        let speed = speeds.first { here < $0[0] }![1]
+        here += speed * 0.25
+        if let a = alerts.check(route: route, along: here, speed: speed, voice: voice, clock: clock) { got.append((clock, a)) }
+        clock += 0.25
+    }
+    let want = json[key] as! [[String: Any]]
+    check(got.count == want.count, "\(key): \(got.count) alerts, expected \(want.count)")
+    for (g, w) in zip(got, want) {
+        let same = g.0 == num(w["clock"]) && g.1.say == w["say"] as? String && g.1.kind == w["kind"] as? String && g.1.title == w["title"] as? String && g.1.body == w["body"] as? String
+        check(same, "\(key) at \(g.0)s \(g.1) vs \(w)")
+    }
 }
-let want = json["alerts"] as! [[String: Any]]
-check(got.count == want.count, "\(got.count) alerts, expected \(want.count)")
-for (g, w) in zip(got, want) {
-    let same = g.0 == num(w["clock"]) && g.1.say == w["say"] as? String && g.1.kind == w["kind"] as? String && g.1.title == w["title"] as? String && g.1.body == w["body"] as? String
-    check(same, "at \(g.0)s \(g.1) vs \(w)")
-}
+for pair in json["names"] as! [[String]] { check(Words.aloud(pair[0]) == pair[1], "\(Words.aloud(pair[0])) vs \(pair[1])") }
 let shorts = route.turns.map(\.short)
-check(shorts == ["Leave from O St", "Left on 27th St", "Onto I-80", "Take exit 409", "Left on Oak Rd", "Right on 3rd St", "Left on Elm St", "Arrive"], "short turns: \(shorts)")
+check(shorts == ["Leave from O St", "Left on 27th St", "Onto I-80", "Take exit 409 on the right onto S 84th St toward Lincoln", "Left on Oak Rd", "Right on 3rd St", "Left on Elm St", "Arrive"], "short turns: \(shorts)")
 check(route.turns[1].then == "Then left on 27th St", "then: \(route.turns[1].then)")
-print(failed == 0 ? "All \(want.count) alerts and \(turns.count) turns match" : "\(failed) didn't match")
+print(failed == 0 ? "Every alert and turn matches" : "\(failed) didn't match")
 exit(failed == 0 ? 0 : 1)

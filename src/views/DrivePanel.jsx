@@ -2,6 +2,7 @@ import { isNative } from '../lib/native.js';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, maneuverIcon } from '../components/ui.jsx';
 import { clock, dur, miles } from '../lib/format.js';
+import { action, countTo } from '../lib/alerts.js';
 import { KINDS } from './StopsPanel.jsx';
 
 // The turn card: slim, in the app's own colors. Pull it down to see every turn left on the
@@ -9,6 +10,24 @@ import { KINDS } from './StopsPanel.jsx';
 // The turn card. On long stretches it's a small one-line pill; it grows on its own as a turn
 // gets close (about a mile out). Swipe up to fold it back to the pill, tap the pill to see the
 // whole card, pull down for every turn left on the trip.
+/** The lanes at the turn, with yours lit up. */
+function Lanes({ lanes }) {
+  return (
+    <div className="tc-lanes" role="img" aria-label="Which lane to be in">
+      {lanes.map((l, i) => (
+        <span key={i} className={l.on ? 'on' : ''}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {l.to.includes('straight') && <path d="M12 21V4M8 8l4-4 4 4" />}
+            {l.to.includes('left') && <path d="M12 21v-7a4 4 0 0 0-4-4H4M7.500 6.500 4 10l3.500 3.500" />}
+            {l.to.includes('right') && <path d="M12 21v-7a4 4 0 0 1 4-4h4M16.500 6.500 20 10l-3.500 3.500" />}
+          </svg>
+        </span>
+      ))}
+    </div>
+  );
+}
+const LANES = 1000; // meters: show the lanes from here
+
 const SOON = 1600; // meters: grow the card from here
 const MUST = 400; // meters: always show the full card this close to a turn
 
@@ -35,6 +54,9 @@ export function TurnCard({ upcoming: given, liveShift }) {
   if (!upcoming.length) return null;
   const next = upcoming[0];
   const then = upcoming[1];
+  const n = countTo(next, next.offset - next.metersTo);
+  const does = n ? action(next, n) : '';
+  const msg = n ? does.charAt(0).toUpperCase() + does.slice(1) : next.msg;
   const mine = override && override.offset === next.offset ? override : null;
   const mini = !open && pull == null && next.metersTo > MUST && (mine ? mine.mini : next.metersTo > SOON);
   // Open only as tall as the turns need (up to most of the screen).
@@ -85,9 +107,10 @@ export function TurnCard({ upcoming: given, liveShift }) {
         <span className="tc-icon"><Icon name={maneuverIcon(next.maneuver)} size={mini ? 20 : 30} /></span>
         <div className="grow">
           <div className="tc-dist">{miles(Math.max(0, next.metersTo))}</div>
-          <div className="tc-msg">{mini ? next.street || next.msg : next.msg}</div>
+          <div className="tc-msg">{mini ? next.street || next.msg : msg}</div>
         </div>
       </div>
+      {!mini && h < 8 && next.lanes && next.metersTo < LANES && <Lanes lanes={next.lanes} />}
       {then && !mini && h < 8 && (
         <div className="tc-then">
           Then <span className="then-ic"><Icon name={maneuverIcon(then.maneuver)} size={15} /></span> <span>{then.street || then.msg}</span>
@@ -174,7 +197,7 @@ export default function DrivePanel({ remaining, meters, dest, ahead, checking, l
           <span className="ri"><Icon name={sound === 'off' ? 'mute' : 'volume'} size={18} /></span>
           <span className="rt">
             <b>Turn alerts: {sound === 'chime' ? 'Chimes' : sound === 'voice' ? 'Voice' : 'Off'}</b>
-            <small>{sound === 'chime' ? 'Soft tones over your music, more often on the highway' : sound === 'voice' ? (isNative ? 'Spoken, with your music turned down while it talks' : 'Spoken, but pauses your music while talking') : 'Silent, watch the turn card'}</small>
+            <small>{sound === 'chime' ? 'Soft tones over your music, more often on the highway' : sound === 'voice' ? (isNative ? 'Your music turns down while it talks. Works on silent.' : 'Spoken, but pauses your music while talking') : 'Silent, watch the turn card'}</small>
           </span>
         </button>
         <button className="row" onClick={onBanners}>

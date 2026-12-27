@@ -19,6 +19,8 @@ struct DriveAttributes: ActivityAttributes {
         var part: Double
         /// The app's look when it was last updated.
         var theme: Theme?
+        /// The turn is coming up: the small Dynamic Island widens to show the street.
+        var near: Bool?
     }
     var destination: String
 }

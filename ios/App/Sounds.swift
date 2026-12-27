@@ -1,16 +1,28 @@
 import AVFoundation
 
 /// Turn alerts that never stop your music: chimes play over it, and spoken directions turn it
-/// down while they talk.
+/// down while they talk. Both play with the phone on silent, like Apple Maps.
 final class Sounds: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     static let shared = Sounds()
     private let voice = AVSpeechSynthesizer()
     private var player: AVAudioPlayer?
+    private var pick: AVSpeechSynthesisVoice?
 
     @MainActor static func install(on web: Web) {
         shared.voice.delegate = shared
+        // The nicest US English voice on this phone (better ones come from Settings > Accessibility).
+        shared.pick = AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language == "en-US" && !$0.voiceTraits.contains(.isNoveltyVoice) && !$0.voiceTraits.contains(.isPersonalVoice) && $0.quality != .default }
+            .max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "en-US")
         web.on("sound.chime") { args in shared.chime(args["kind"] as? String ?? "soon"); return nil }
         web.on("sound.speak") { args in shared.speak(args["text"] as? String ?? ""); return nil }
+        web.on("sound.stop") { _ in shared.stop(); return nil }
+    }
+
+    func stop() {
+        voice.stopSpeaking(at: .immediate)
+        player?.stop()
+        finish()
     }
 
     func chime(_ kind: String) {
@@ -31,11 +43,25 @@ final class Sounds: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate
 
     func speak(_ text: String) {
         guard !text.isEmpty else { return }
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .voicePrompt, options: [.mixWithOthers, .duckOthers])
-        try? session.setActive(true)
         voice.stopSpeaking(at: .immediate)
-        voice.speak(AVSpeechUtterance(string: text))
+        player?.stop()
+        // `.playback` is what makes it heard with the phone on silent.
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .voicePrompt, options: [.mixWithOthers, .duckOthers])
+            try session.setActive(true)
+        } catch {
+            // Something else had hold of the sound: once more, plainly.
+            try? session.setCategory(.playback, options: [.duckOthers])
+            try? session.setActive(true)
+        }
+        let words = AVSpeechUtterance(string: text)
+        words.voice = pick
+        words.volume = 1
+        // Car stereos take a moment to wake up, which would swallow the first word.
+        let car = session.currentRoute.outputs.contains { [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .carAudio].contains($0.portType) }
+        words.preUtteranceDelay = car ? 0.45 : 0.1
+        voice.speak(words)
     }
 
     // Done talking: the music comes back up.

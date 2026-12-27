@@ -120,7 +120,7 @@ export function SettingsSheet({ onClose }) {
             <Toggle title="Avoid tolls" checked={settings.avoidTolls} onChange={(v) => setSettings({ avoidTolls: v })} />
             <Toggle title="Avoid highways" checked={settings.avoidHighways} onChange={(v) => setSettings({ avoidHighways: v })} />
             <Toggle title="Avoid ferries" checked={settings.avoidFerries} onChange={(v) => setSettings({ avoidFerries: v })} />
-            <Field label="Turn alerts" hint={settings.sound === 'voice' ? (isNative ? 'Your music turns down while it talks. Chimes play over it.' : 'iPhone pauses your music while a web app talks. Chimes play over it.') : 'Chimes play over your music without pausing it.'}>
+            <Field label="Turn alerts" hint={settings.sound === 'voice' ? (isNative ? 'Says each turn, and what’s next right after one. Your music turns down while it talks. Works with the phone on silent.' : 'iPhone pauses your music while a web app talks. Chimes play over it.') : 'Chimes play over your music without pausing it.'}>
               <Seg
                 small
                 value={settings.sound || 'chime'}
@@ -134,7 +134,7 @@ export function SettingsSheet({ onClose }) {
             </Field>
             <Toggle
               title="Turn banners"
-              sub="Each turn also pops up as a notification (2 mi, 1 mi, ½ mi on the highway; 1,000 ft and 300 ft in town; and at the turn)"
+              sub="Each turn also pops up as a notification (before it and at the turn)"
               checked={!!settings.banners}
               onChange={async (v) => {
                 if (!v) return setSettings({ banners: false });

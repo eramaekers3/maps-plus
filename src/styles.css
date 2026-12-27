@@ -524,6 +524,10 @@ input[type='range'] { flex: 1; accent-color: var(--acc); height: 28px; }
 .tc-icon .icon { stroke-width: 2.4; }
 .tc-dist { font: var(--dw) calc(26px * var(--ds))/1 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .tc-msg { font-size: 15px; font-weight: 700; line-height: 1.25; margin-top: 2px; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tc-lanes { display: flex; gap: 4px; margin: 9px 0 0; }
+.tc-lanes span { flex: 1; max-width: 44px; height: 34px; display: grid; place-items: center; border-radius: 9px; color: var(--muted); opacity: 0.55; }
+.tc-lanes .on { background: var(--acc); color: var(--acc-ink); opacity: 1; }
+.fab-group button.muted { background: var(--acc); color: var(--acc-ink); }
 .tc-then { display: flex; align-items: center; gap: 6px; margin: 8px 0 0 58px; font-size: 13px; font-weight: 700; color: var(--muted); }
 .tc-then .icon { color: var(--acc-text); }
 .tc-then span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

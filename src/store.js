@@ -2,6 +2,7 @@
 // synced to Supabase. Everything is also kept on the phone so it opens instantly.
 import { useEffect, useSyncExternalStore } from 'react';
 import { supabase } from './supabase.js';
+import { isNative } from './lib/native.js';
 
 const KEY = 'mapsplus.state';
 const DEFAULT = {
@@ -19,7 +20,9 @@ const DEFAULT = {
     tankGallons: 14,
     favBrands: { gas: [], food: [], coffee: [] }, // favorite places, ranked first
     mapLook: 'warm', // map colors: warm | classic | graphite | original
-    sound: 'chime', // turn alerts: chime (mixes with music) | voice | off
+    // Turn alerts: voice | chime | off. In Safari a voice pauses your music, so chimes there.
+    sound: isNative ? 'voice' : 'chime',
+    voiceFirst: false, // the iPhone app has switched over to the voice once
     banners: false, // turn banners on screen (needs notification permission)
   },
 };
@@ -27,7 +30,12 @@ const DEFAULT = {
 let state = (() => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s) return { ...DEFAULT, ...s, settings: { ...DEFAULT.settings, ...(s.settings || {}) } };
+    if (s) {
+      const settings = { ...DEFAULT.settings, ...(s.settings || {}) };
+      // Chimes used to be the default everywhere: move the iPhone app to the voice, once.
+      if (isNative && !settings.voiceFirst) Object.assign(settings, { voiceFirst: true, sound: settings.sound === 'off' ? 'off' : 'voice' });
+      return { ...DEFAULT, ...s, settings };
+    }
   } catch {
     /* ignore */
   }

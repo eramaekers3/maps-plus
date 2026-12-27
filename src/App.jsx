@@ -17,10 +17,10 @@ import { weatherAlong, worst, icon as wxIcon } from './lib/weather.js';
 import { describe, placeOf } from './lib/recommend.js';
 import { dist, project, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
 import { dur, clock } from './lib/format.js';
-import { unlockSound, chime, speak, keepSoundReady } from './lib/sound.js';
+import { unlockSound, chime, speak, hush, keepSoundReady } from './lib/sound.js';
 import { isNative, tell } from './lib/native.js';
 import { target, useWidgetFeed } from './lib/widget.js';
-import { tiersFor, spoken, short, banner, askBanners, bannersSupported } from './lib/alerts.js';
+import { newAlerts, checkAlerts, banner, askBanners, bannersSupported } from './lib/alerts.js';
 
 let seq = 1;
 const kk = () => `s${seq++}`;
@@ -429,8 +429,9 @@ export default function App() {
   const [ahead, setAhead] = useState(null);
   const [checking, setChecking] = useState(false);
   const [lastCheck, setLastCheck] = useState(null);
-  // Turn alerts: 'chime' (plays over your music), 'voice' (pauses music on iPhone) or 'off'.
-  const sound = settings.sound || 'chime';
+  // Turn alerts: 'voice', 'chime' or 'off'. The mute button on the map only lasts for this drive.
+  const [muted, setMuted] = useState(false);
+  const sound = muted ? 'off' : settings.sound || 'chime';
   const soundRef = useRef(sound);
   soundRef.current = sound;
   const off = useRef(0);
@@ -488,6 +489,7 @@ export default function App() {
     setPlan((p) => ({ ...p, when: { mode: 'now', time: Date.now() }, stops: p.stops[0].me ? p.stops : [ME(), ...p.stops] }));
     setDriving(true);
     setFollow(true);
+    setMuted(false);
     setSuggestion(null);
     setAhead(null);
     dismissed.current = 0;
@@ -593,15 +595,10 @@ export default function App() {
   // speed (lib/alerts.js); the last one is timed to land as you reach the turn.
   const bannersRef = useRef(false);
   bannersRef.current = !!settings.banners;
-  const alertRef = useRef({ offset: null, tiers: [], done: new Set(), now: false, lastAt: 0, first: false });
+  const alertRef = useRef(newAlerts());
   useEffect(() => {
     if (!driving) return;
-    alertRef.current = { offset: null, tiers: [], done: new Set(), now: false, lastAt: 0, first: false };
-    const fire = (text, kind, title, body) => {
-      say(text, kind);
-      if (bannersRef.current) banner(title, body);
-      alertRef.current.lastAt = performance.now();
-    };
+    alertRef.current = newAlerts();
     const tick = () => {
       if (document.visibilityState !== 'visible') return;
       keepSoundReady();
@@ -616,49 +613,10 @@ export default function App() {
         speed = posRef.current && posRef.current.speed > 0 ? posRef.current.speed : 0;
         here = a.along + (a.at ? speed * Math.min(3, (performance.now() - a.at) / 1000) : 0);
       }
-      const step = route.turns.find((s) => s.offset > here + 8);
-      if (!step) return;
-      const st = alertRef.current;
-      const to = step.offset - here;
-      const arrive = /ARRIVE/.test(step.maneuver || '');
-      const fresh = st.offset !== step.offset;
-      if (fresh) {
-        st.offset = step.offset;
-        st.now = false;
-        st.fired = false;
-      }
-      // Until this turn's first alert, follow your speed (you may be speeding up onto a highway).
-      const tiers = tiersFor(speed);
-      if (fresh || (!st.fired && tiers[0] !== st.tiers[0])) {
-        st.tiers = tiers;
-        // Distances you're already inside don't go off late.
-        st.done = new Set(tiers.filter((d) => to < d - 40));
-        // Turns close together: one heads-up once the last alert has had a moment.
-        st.first = st.done.size === tiers.length && to > 150;
-      }
-      const now = performance.now();
-      if (st.first && now - st.lastAt > 3500 && to > 120 && !st.now) {
-        st.first = false;
-        st.fired = true;
-        fire(arrive ? `Your destination is in ${spoken(to)}` : `In ${spoken(to)}, ${step.msg}`, 'soon', `In ${short(to)}`, arrive ? 'Your destination' : step.msg);
-        return;
-      }
-      const crossed = st.tiers.filter((d) => !st.done.has(d) && to <= d);
-      if (crossed.length) {
-        const d = Math.min(...crossed);
-        st.tiers.filter((x) => x >= d).forEach((x) => st.done.add(x));
-        st.first = false;
-        st.fired = true;
-        fire(arrive ? `Your destination is in ${spoken(d)}` : `In ${spoken(d)}, ${step.msg}`, 'soon', `In ${short(d)}`, arrive ? 'Your destination' : step.msg);
-        return;
-      }
-      // At the turn: early enough for the sound (or voice) to land as you get there.
-      const lead = soundRef.current === 'voice' ? 3 : 1.4;
-      if (!arrive && !st.now && to <= Math.max(25, speed * lead)) {
-        st.now = true;
-        st.first = false;
-        fire(step.msg, 'now', step.msg, step.street ? `Now · ${step.street}` : 'Now');
-      }
+      const a = checkAlerts(alertRef.current, { route, here, speed, voice: soundRef.current === 'voice', clock: performance.now() / 1000 });
+      if (!a) return;
+      say(a.say, a.kind);
+      if (bannersRef.current) banner(a.title, a.body);
     };
     const t = setInterval(tick, 100);
     return () => clearInterval(t);
@@ -687,7 +645,7 @@ export default function App() {
   useEffect(() => {
     if (!isNative) return;
     const back = () => {
-      if (document.visibilityState === 'visible') alertRef.current = { ...alertRef.current, offset: null, lastAt: performance.now() };
+      if (document.visibilityState === 'visible') alertRef.current = newAlerts({ quiet: true, lastAt: performance.now() / 1000 });
     };
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
@@ -1103,12 +1061,15 @@ export default function App() {
         onBanners={toggleBanners}
         onSound={() => {
           const next = sound === 'chime' ? 'voice' : sound === 'voice' ? 'off' : 'chime';
+          setMuted(false);
           setSettings({ sound: next });
+          if (next === 'voice') speak('Voice directions are on.');
+          else hush();
           if (next === 'chime') {
             unlockSound();
             chime('soon');
           }
-          toast(next === 'chime' ? 'Chimes: play over your music' : next === 'voice' ? 'Spoken directions: will pause your music' : 'Turn alerts off');
+          toast(next === 'chime' ? 'Chimes: play over your music' : next === 'voice' ? (isNative ? 'Voice directions on' : 'Spoken directions: will pause your music') : 'Turn alerts off');
         }}
         onEnd={endDrive}
         onQuick={(kind) => {
@@ -1202,6 +1163,20 @@ export default function App() {
           >
             <Icon name={driving && follow ? 'locateOn' : 'locate'} />
           </button>
+          {driving && settings.sound !== 'off' && (
+            <button
+              className={muted ? 'muted' : 't-c1'}
+              aria-label={muted ? 'Unmute directions' : 'Mute directions'}
+              aria-pressed={muted}
+              onClick={() => {
+                if (!muted) hush();
+                setMuted(!muted);
+                toast(muted ? 'Directions unmuted' : 'Directions muted for this drive');
+              }}
+            >
+              <Icon name={muted ? 'mute' : 'volume'} />
+            </button>
+          )}
           {driving && (
             <button
               className="t-c4"

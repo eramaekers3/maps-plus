@@ -19,6 +19,7 @@ function ambient() {
 
 /** Call from a tap (like Go) so the phone allows sound later. */
 export function unlockSound() {
+  if (isNative) return; // the iPhone app plays every sound itself
   ambient();
   try {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -70,6 +71,12 @@ export function chime(kind = 'soon') {
   else if (kind === 'alert') [784, 988, 1175].forEach((f, i) => tone(f, t + i * 0.13, 0.3, 0.2));
   else if (kind === 'arrive') [784, 1046.5, 1318.5].forEach((f, i) => tone(f, t + i * 0.16, 0.45, 0.2));
   else [784, 1046.5].forEach((f, i) => tone(f, t + i * 0.14, 0.28, 0.18));
+}
+
+/** Stop talking right now. */
+export function hush() {
+  if (isNative) return void tell('sound.stop');
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
 
 /** Spoken prompt (pauses other audio on iPhone, so only when the person picks Voice). */
