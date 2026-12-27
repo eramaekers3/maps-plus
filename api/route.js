@@ -7,6 +7,7 @@
 // POST { points: [{lat, lon}, ...], departAt?: ISO | 'now', arriveAt?: ISO, alternatives?: bool,
 //        summaryOnly?: bool, avoid?: ['tollRoads', 'motorways', 'ferries', 'unpavedRoads'] }
 import { tt, send, fail, readBody, okPoint } from './_tt.js';
+import { addLanes, addSides } from './_guide.js';
 
 const AVOID = new Set(['tollRoads', 'motorways', 'ferries', 'unpavedRoads', 'carpools']);
 
@@ -32,7 +33,6 @@ export default async function handler(req, res) {
       travelMode: 'car',
       routeType: 'fastest',
       computeTravelTimeFor: 'all',
-      sectionType: 'traffic',
       instructionsType: b.summaryOnly ? undefined : 'text',
       routeRepresentation: b.summaryOnly ? 'summaryOnly' : 'polyline',
       language: 'en-US',
@@ -48,7 +48,10 @@ export default async function handler(req, res) {
 
     const url = `/routing/1/calculateRoute/${locs}/json`;
     const qs = new URLSearchParams();
+    qs.append('sectionType', 'traffic');
     for (const a of Array.isArray(b.avoid) ? b.avoid : []) if (AVOID.has(a)) qs.append('avoid', a);
+    // Which lane to be in, for the turns (a second sectionType, which can repeat too).
+    if (!b.summaryOnly) qs.append('sectionType', 'lanes');
     // avoid can repeat, so it rides in the path's query string.
     const data = await tt(url + (qs.toString() ? `?${qs}` : ''), params);
 
@@ -83,7 +86,7 @@ export default async function handler(req, res) {
         lat: i.point && i.point.latitude,
         lon: i.point && i.point.longitude,
       }));
-      return {
+      const route = {
         meters: s.lengthInMeters,
         seconds: s.travelTimeInSeconds,
         // How much slower than empty roads: predicted rush hour plus any incidents.
@@ -99,7 +102,11 @@ export default async function handler(req, res) {
         traffic,
         steps,
       };
+      if (!b.summaryOnly) addLanes(route, r.sections || []);
+      return route;
     });
+    // "Take the 2nd right": counts the streets before each turn.
+    if (!b.summaryOnly) await Promise.all(routes.map((r) => addSides(r)));
     send(res, 200, { routes, predicted: params.departAt !== 'now' });
   } catch (e) {
     fail(res, e);

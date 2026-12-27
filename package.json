@@ -11,8 +11,10 @@
     "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^2.0.5",
     "@supabase/supabase-js": "^2.118.0",
     "maplibre-gl": "^5.6.0",
+    "pbf": "^4.0.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
