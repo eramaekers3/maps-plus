@@ -1171,7 +1171,6 @@ export default function App() {
               onClick={() => {
                 if (!muted) hush();
                 setMuted(!muted);
-                toast(muted ? 'Directions unmuted' : 'Directions muted for this drive');
               }}
             >
               <Icon name={muted ? 'mute' : 'volume'} />
