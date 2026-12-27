@@ -91,11 +91,11 @@ struct GoFace: View {
             Button(intent: GoTo("search")) {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").fontWeight(.semibold).foregroundStyle(paint.tintWord)
-                    Text("Where to?").foregroundStyle(paint.muted.color).lineLimit(1)
+                    Text("Where to?").foregroundStyle(paint.muted.color).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                 }
                 .font(paint.body(wide ? 16 : 15))
-                .padding(.horizontal, 13)
+                .padding(.horizontal, wide ? 13 : 10)
                 .frame(height: 42)
                 .background(paint.button, in: paint.pill)
             }
