@@ -9,7 +9,7 @@ with sync_playwright() as p:
         d=g.screenshot(type='jpeg',quality=45,scale='css'); s=base64.b64encode(d).decode()
         for i in range(0,len(s),3000): print(f'PIC {n} {s[i:i+3000]}')
     shot('home')
-    g.locator('.searchbar').first.click(); g.locator('input').first.fill('pagosa springs'); g.wait_for_timeout(3000)
+    g.locator('.searchbar').first.click(); g.locator('.searchbar input').first.fill('pagosa springs'); g.wait_for_timeout(3000)
     g.locator('.list .row',has_text='Pagosa Springs').first.click(); g.wait_for_timeout(800); g.locator('.act',has_text='Directions').first.click(); g.wait_for_timeout(9000); shot('plan')
     g.locator('.act',has_text='Stops').click(); g.wait_for_timeout(15000); shot('stops'); print('STOPS',g.locator('.filter-sum').inner_text(),g.locator('.list .row .rt > b').all_inner_texts()[:12])
     g.get_by_label('Back').click(); g.wait_for_timeout(600); g.locator('.act',has_text='Go').first.click(); g.wait_for_timeout(2500); g.get_by_text('Car view').click(); g.wait_for_timeout(9000); shot('car')
