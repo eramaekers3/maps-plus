@@ -57,7 +57,7 @@ export default async function handler(req, res) {
     const ask = (points, withCat) =>
       tt(
         `/search/2/searchAlongRoute/${encodeURIComponent(query)}.json`,
-        { maxDetourTime, limit: LIMIT, categorySet: withCat && k ? k.cat : undefined },
+        { maxDetourTime, limit: LIMIT, spreadingMode: 'auto', categorySet: withCat && k ? k.cat : undefined },
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ route: { points: thin(points, 600).map(([lon, lat]) => ({ lat, lon })) } }) }
       );
     // A full page means there's more than it could show: look at each half by itself.
@@ -86,7 +86,7 @@ export default async function handler(req, res) {
 
     const results = list.map((r) => ({
       ...place(r),
-      detour: r.detourTime ?? r.summary?.detourTime ?? null, // seconds added (null: not known)
+      detour: r.detourTime == null ? null : Math.max(0, r.detourTime), // seconds added (null: not known)
       detourMeters: r.detourDistance ?? null,
       offset: r.detourOffset ?? null,
     }));

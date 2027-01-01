@@ -29,7 +29,7 @@ final class NaturalVoice {
         return u
     }()
     private func file(_ text: String) -> URL {
-        let key = SHA256.hash(data: Data("1|\(name)|\(text)".utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+        let key = SHA256.hash(data: Data("2|\(name)|\(text)".utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
         return Self.store.appending(path: "\(key).wav")
     }
 
@@ -105,8 +105,17 @@ final class NaturalVoice {
         return engine
     }
 
+    /// Road numbers the way people say them: "CO 112" is "Colorado 112", "US 285 S" is "U.S. 285 South".
+    private static func said(_ text: String) -> String {
+        let states = ["US": "U.S.", "CO": "Colorado", "NE": "Nebraska", "KS": "Kansas", "NM": "New Mexico", "WY": "Wyoming", "IA": "Iowa", "MO": "Missouri", "SD": "South Dakota", "OK": "Oklahoma", "TX": "Texas", "UT": "Utah", "AZ": "Arizona"]
+        var t = text
+        for (short, long) in states { t = t.replacingOccurrences(of: "\\b\(short) (?=[0-9])", with: "\(long) ", options: .regularExpression) }
+        return t
+    }
+
     private func create(_ text: String) -> URL? {
         guard let engine = open() else { return nil }
+        let text = Self.said(text)
         let end = text.last.map { ".!?".contains($0) } == true ? text : text + "."
         guard let sound = SherpaOnnxOfflineTtsGenerate(engine, end, Int32(Self.voices[name] ?? 3), 1.05) else { return nil }
         defer { SherpaOnnxDestroyOfflineTtsGeneratedAudio(sound) }
