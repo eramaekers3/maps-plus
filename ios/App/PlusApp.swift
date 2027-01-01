@@ -54,7 +54,11 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
         if ProcessInfo.processInfo.environment["PLUS_CARD"] != nil { window.rootViewController = UIHostingController(rootView: CardPreview()) }
         // Does this iOS really make a sound? Says a turn and prints how it went.
         if ProcessInfo.processInfo.environment["PLUS_VOICE"] != nil {
-            Sounds.shared.speak("In half a mile, turn right on Pagosa Street") { print("VOICE-CHECK:\($0)"); fflush(stdout) }
+            let t = Date()
+            Sounds.shared.speak("In half a mile, turn right on Pagosa Street", wait: 60) { how in
+                print("VOICE-CHECK:\(how) in \(Date().timeIntervalSince(t))s")
+                Sounds.shared.speakPlainCheck { print("VOICE-CHECK-BACKUP:\($0)"); fflush(stdout) }
+            }
         }
         #endif
         window.makeKeyAndVisible()

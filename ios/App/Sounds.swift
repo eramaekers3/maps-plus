@@ -7,8 +7,8 @@ import UIKit
 /// The iPhone's own "speak this" call can say nothing at all without reporting a problem (some
 /// downloaded voices are silent inside apps, and stopping one sentence can swallow the next). So
 /// each sentence is turned into a recording first, checked that it isn't silent, and then played
-/// the same way as the chimes. If that fails it tries a plainer voice, then the direct way, and
-/// finally a chime, so a turn is never missed without a sound.
+/// the same way as the chimes. The natural voice (NaturalVoice.swift) does the talking; the
+/// iPhone's own voice only steps in if that isn't ready in time, and a chime if nothing works.
 final class Sounds: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     static let shared = Sounds()
     private var player: AVAudioPlayer?
@@ -26,12 +26,13 @@ final class Sounds: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate
     @MainActor static func install(on web: Web) {
         shared.direct.delegate = shared
         web.on("sound.chime") { args in shared.chime(args["kind"] as? String ?? "soon"); return nil }
-        web.on("sound.speak") { args in shared.speak(args["text"] as? String ?? ""); return nil }
+        web.on("sound.speak") { args in shared.speak(args["text"] as? String ?? "", wait: args["wait"] as? Double ?? 1.6); return nil }
+        web.on("sound.voice") { args in NaturalVoice.shared.name = args["name"] as? String ?? "heart"; Drive.shared.newVoice(); return nil }
         web.on("sound.stop") { _ in shared.stop(); return nil }
         // Says something and reports what happened, so "I can't hear it" has an answer.
         web.on("sound.test") { args in
             let how = await withCheckedContinuation { done in
-                shared.speak(args["text"] as? String ?? "This is how directions will sound.") { done.resume(returning: $0) }
+                shared.speak(args["text"] as? String ?? "This is how directions will sound!", wait: 12) { done.resume(returning: $0) }
             }
             let session = AVAudioSession.sharedInstance()
             return ["how": how, "volume": Double(session.outputVolume), "output": session.currentRoute.outputs.first?.portName ?? ""]
@@ -76,21 +77,55 @@ final class Sounds: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate
         play(Self.wav(notes), over: [.mixWithOthers])
     }
 
-    func speak(_ text: String, done: ((String) -> Void)? = nil) {
+    /// `wait`: how long the natural voice gets before the iPhone's own says it instead.
+    func speak(_ text: String, wait: Double = 1.6, done: ((String) -> Void)? = nil) {
         guard !text.isEmpty else { done?("nothing"); return }
         turn += 1
         if direct.isSpeaking { direct.stopSpeaking(at: .immediate) }
         player?.stop()
-        loadVoices()
         let mine = turn
+        if let url = NaturalVoice.shared.ready(text), playNatural(url) { done?("natural"); return }
+        var settled = false
+        NaturalVoice.shared.make(text) { url in
+            guard !settled else { return }
+            settled = true
+            guard mine == self.turn else { done?("replaced"); return }
+            if let url, self.playNatural(url) { done?("natural") } else { self.speakPlain(text, mine, done) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            guard !settled else { return }
+            settled = true
+            guard mine == self.turn else { done?("replaced"); return }
+            self.speakPlain(text, mine, done)
+        }
+    }
+
+    private func playNatural(_ url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url), data.count > 44 else { return false }
+        open([.duckOthers])
+        // A bit of silence first, in front of the recording.
+        let rate = data.subdata(in: 24..<28).withUnsafeBytes { Double($0.loadUnaligned(as: UInt32.self)) }
+        let body = data.dropFirst(44), quiet = Data(count: Int(rate * lead) * 2)
+        return play(Self.file(quiet + body, rate: rate), over: [.duckOthers])
+    }
+
+    /// Car stereos take a moment to wake up, which would swallow the first word.
+    private var lead: Double {
+        let slow: [AVAudioSession.Port] = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .carAudio, .usbAudio]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { slow.contains($0.portType) } ? 0.5 : 0.12
+    }
+
+    #if DEBUG
+    func speakPlainCheck(_ done: @escaping (String) -> Void) { turn += 1; speakPlain("Turn right", turn, done) }
+    #endif
+
+    private func speakPlain(_ text: String, _ mine: Int, _ done: ((String) -> Void)?) {
+        loadVoices()
         find(text, good, within: 2) { sound in
             guard mine == self.turn else { done?("replaced"); return } // a newer alert took over
             guard let sound else { return self.sayDirectly(text, mine) { done?($0) } }
-            // Car stereos take a moment to wake up, which would swallow the first word.
-            let outputs: [AVAudioSession.Port] = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .carAudio, .usbAudio]
             self.open([.duckOthers])
-            let car = AVAudioSession.sharedInstance().currentRoute.outputs.contains { outputs.contains($0.portType) }
-            if self.play(sound.wav(silence: car ? 0.5 : 0.12), over: [.duckOthers]) { done?("played") } else { self.sayDirectly(text, mine) { done?($0) } }
+            if self.play(sound.wav(silence: self.lead), over: [.duckOthers]) { done?("played") } else { self.sayDirectly(text, mine) { done?($0) } }
         }
     }
 
@@ -226,14 +261,18 @@ final class Sounds: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate
         return file(mix.map { Int16(max(-1, min(1, $0)) * 32000) }, rate: rate)
     }
 
-    private static func file(_ samples: [Int16], rate: Double) -> Data {
+    static func file(_ samples: [Int16], rate: Double) -> Data {
+        file(samples.withUnsafeBufferPointer { Data(buffer: $0) }, rate: rate)
+    }
+    /// 16-bit sound as a WAV file.
+    private static func file(_ body: Data, rate: Double) -> Data {
         var data = Data()
         func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
-        let bytes = UInt32(samples.count * 2)
+        let bytes = UInt32(body.count)
         data.append(contentsOf: "RIFF".utf8); put(36 + bytes); data.append(contentsOf: "WAVEfmt ".utf8)
         put(UInt32(16)); put(UInt16(1)); put(UInt16(1)); put(UInt32(rate)); put(UInt32(rate) * 2); put(UInt16(2)); put(UInt16(16))
         data.append(contentsOf: "data".utf8); put(bytes)
-        for v in samples { put(v) }
+        data.append(body)
         return data
     }
 }

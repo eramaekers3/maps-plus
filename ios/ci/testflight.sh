@@ -2,6 +2,7 @@
 # Archives the app, then lets Apple sign it (cloud signing with the App Store Connect key) and
 # uploads it. Run from ios/ by .github/workflows/ios.yml.
 set -euo pipefail
+bash ci/get-voice.sh
 mkdir -p build
 xcodegen generate
 practice=; [ -n "${ASC_KEY_ID:-}" ] || practice=yes # no key: make the release build, send nothing

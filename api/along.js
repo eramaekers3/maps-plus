@@ -9,10 +9,31 @@ import { place } from './search.js';
 const KINDS = {
   gas: { q: 'gas station', cat: '7311' },
   food: { q: 'fast food', cat: '7315015' },
-  coffee: { q: 'coffee', cat: '9376002' },
+  coffee: { q: 'coffee', cat: '9376002,9376006' }, // cafés and coffee shops
   ev: { q: 'ev charging', cat: '7309' },
   rest: { q: 'rest area', cat: '7395' },
 };
+
+const LIMIT = 20; // the most TomTom gives for one search
+
+/** Cuts a stretch of road in half by distance (points can be a mile apart on a highway). */
+function halves(points) {
+  const d = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos((a[1] * Math.PI) / 180), a[1] - b[1]);
+  let total = 0;
+  for (let i = 1; i < points.length; i++) total += d(points[i - 1], points[i]);
+  let gone = 0;
+  for (let i = 1; i < points.length; i++) {
+    const step = d(points[i - 1], points[i]);
+    if (gone + step >= total / 2) {
+      const t = step ? (total / 2 - gone) / step : 0;
+      const a = points[i - 1];
+      const mid = [a[0] + (points[i][0] - a[0]) * t, a[1] + (points[i][1] - a[1]) * t];
+      return [[...points.slice(0, i), mid], [mid, ...points.slice(i)]];
+    }
+    gone += step;
+  }
+  return [points, points];
+}
 
 function thin(points, max) {
   if (points.length <= max) return points;
@@ -31,20 +52,28 @@ export default async function handler(req, res) {
     if (raw.length < 2) return send(res, 400, { error: 'Need a stretch of route to search along.' });
     const k = KINDS[b.kind] || null;
     const query = String(b.query || (k && k.q) || 'restaurant').slice(0, 60);
-    const route = { route: { points: thin(raw, 600).map(([lon, lat]) => ({ lat, lon })) } };
     const maxDetourTime = Math.max(60, Math.min(3600, Math.round(b.maxDetour || 600)));
 
-    const ask = (withCat) =>
+    const ask = (points, withCat) =>
       tt(
         `/search/2/searchAlongRoute/${encodeURIComponent(query)}.json`,
-        { maxDetourTime, limit: 20, spreadingMode: 'auto', categorySet: withCat && k ? k.cat : undefined },
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(route) }
+        { maxDetourTime, limit: LIMIT, spreadingMode: 'auto', categorySet: withCat && k ? k.cat : undefined },
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ route: { points: thin(points, 600).map(([lon, lat]) => ({ lat, lon })) } }) }
       );
-    let data = await ask(true);
+    // A full page means there's more than it could show: look at each half by itself.
+    const sweep = async (points, deeper) => {
+      const list = (await ask(points, true)).results || [];
+      if (!k || list.length < LIMIT || !deeper) return list;
+      const [a, b] = halves(points);
+      const parts = await Promise.all([a, b].map((p) => sweep(p, deeper - 1).catch(() => [])));
+      const seen = new Set();
+      return [...list, ...parts.flat()].filter((r) => !seen.has(r.id) && seen.add(r.id));
+    };
+    let list = await sweep(raw, 2);
     // If the category filter finds nothing, fall back to the plain words.
-    if (k && !(data.results || []).length) data = await ask(false);
+    if (k && !list.length) list = (await ask(raw, false)).results || [];
 
-    const results = (data.results || []).map((r) => ({
+    const results = list.map((r) => ({
       ...place(r),
       detour: r.detourTime ?? r.summary?.detourTime ?? null, // seconds added
       detourMeters: r.detourDistance ?? null,

@@ -21,6 +21,7 @@ final class Drive {
 
     private var alerts = TurnAlerts()
     private var buzz = Buzz()
+    private var readyFor = -1.0
     private var index = 0
     private var along = 0.0
     /// Driven on routes before this one, so the bar doesn't start over at a reroute.
@@ -62,7 +63,7 @@ final class Drive {
         }
         destination = name
         follow(next)
-        if sound == "voice" { Sounds.shared.prepare() }
+        if sound == "voice" { Sounds.shared.prepare(); getReady() }
         Location.shared.background = true
         if timer == nil {
             let t = Timer(timeInterval: 0.25, repeats: true) { _ in MainActor.assumeIsolated { self.tick() } }
@@ -135,6 +136,7 @@ final class Drive {
         if offRoute == 0, let alert = alerts.check(route: route, along: here, speed: speed, voice: sound == "voice", clock: clock), away {
             give(alert)
         }
+        if let next = route.turns.first(where: { $0.offset > here + 8 }), next.offset != readyFor { getReady() }
         if offRoute == 0, let step = route.turns.first(where: { $0.offset > here + 8 }), let kind = buzz.check(turn: step.offset, to: step.offset - here, speed: speed) {
             buzzed(kind, step)
         }
@@ -150,6 +152,15 @@ final class Drive {
         let title = kind == .now ? step.short : "In \(TurnAlerts.short(toTurn))"
         refresh(force: true, pop: TurnAlerts.Alert(say: "", kind: "soon", title: title, body: kind == .now ? "Now" : step.short))
     }
+
+    /// The next turns' words get made while there's time.
+    private func getReady() {
+        guard let route, sound == "voice" else { return }
+        let here = along
+        readyFor = route.turns.first { $0.offset > here + 8 }?.offset ?? 0
+        DispatchQueue.global(qos: .utility).async { NaturalVoice.shared.prepare(TurnAlerts.coming(route, from: here)) }
+    }
+    func newVoice() { getReady() }
 
     /// How far to the next turn, right now.
     private var toTurn: Double {
@@ -233,6 +244,11 @@ final class Drive {
             Task { await activity.update(content, alertConfiguration: open) }
         } else if !away, ActivityAuthorizationInfo().areActivitiesEnabled {
             activity = try? Activity.request(attributes: DriveAttributes(destination: destination), content: content)
+            // One alert at the start brings the directions up on the watch by themselves.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                guard self.activity != nil, WatchLink.shared.paired else { return }
+                self.refresh(force: true, pop: TurnAlerts.Alert(say: "", kind: "soon", title: "Directions to \(self.destination)", body: self.shown?.short ?? ""))
+            }
         }
         shown = state
         shownAt = clock

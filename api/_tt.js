@@ -18,8 +18,16 @@ export async function tt(path, params = {}, init) {
   const url = new URL(TT + path);
   url.searchParams.set('key', key());
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
-  const res = await fetch(url, init);
-  const text = await res.text();
+  // The free plan allows a few requests a second: when it's too many, wait a moment and retry.
+  let res;
+  let text;
+  for (let i = 0; ; i++) {
+    res = await fetch(url, init);
+    text = await res.text();
+    const rushed = res.status === 429 || (res.status === 403 && /qps|per second|rate/i.test(text));
+    if (!rushed || i >= 4) break;
+    await new Promise((r) => setTimeout(r, 300 * (i + 1) + Math.random() * 400));
+  }
   let body;
   try {
     body = JSON.parse(text);

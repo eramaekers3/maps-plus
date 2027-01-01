@@ -7,26 +7,26 @@ struct DriveCard: View {
     let state: DriveAttributes.ContentState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 14) {
                 Image(systemName: state.symbol)
-                    .font(.system(size: 30, weight: .bold))
+                    .font(.system(size: 38, weight: .bold))
                     .foregroundStyle(paint.onTint)
-                    .frame(width: 58, height: 58)
-                    .background(paint.tint, in: RoundedRectangle(cornerRadius: paint.corner(18), style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(state.distance).font(paint.clock(31)).lineLimit(1)
-                    Text(state.short).font(paint.body(17, strong: true)).lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(width: 70, height: 70)
+                    .background(paint.tint, in: RoundedRectangle(cornerRadius: paint.corner(20), style: .continuous))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(state.distance).font(paint.clock(38)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(state.short).font(paint.body(20, strong: true)).lineLimit(2).minimumScaleFactor(0.7)
                 }
                 Spacer(minLength: 0)
             }
             Fill(part: state.part)
             HStack {
-                Text(destination).lineLimit(1)
+                Text(state.then.isEmpty ? destination : state.then).lineLimit(1)
                 Spacer()
-                Text("\(miles) · arrive \(Text(state.arrive, style: .time))").monospacedDigit().lineLimit(1).layoutPriority(1)
+                Text("\(miles) · \(Text(state.arrive, style: .time))").monospacedDigit().lineLimit(1).layoutPriority(1)
             }
-            .font(paint.body(14))
+            .font(paint.body(15, strong: true))
             .foregroundStyle(paint.muted.color)
         }
     }

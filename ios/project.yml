@@ -14,12 +14,18 @@ targets:
   Plus:
     type: application
     platform: iOS
-    sources: [App, Shared, Fonts]
+    sources:
+      - App
+      - Shared
+      - Fonts
+      - { path: Vendor/Voice, type: folder, buildPhase: resources } # ci/get-voice.sh
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.eramaekers.mapsplus
         TARGETED_DEVICE_FAMILY: "1" # iPhone only; XcodeGen adds iPad unless each target says so
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: App/Engine.h
+        OTHER_LDFLAGS: "$(inherited) -lc++"
     info:
       path: build/App-Info.plist
       properties:
@@ -45,6 +51,10 @@ targets:
     dependencies:
       - target: PlusWidgets
       - target: PlusWatch
+      - { framework: Vendor/sherpa-onnx.xcframework, embed: false }
+      - { framework: Vendor/onnxruntime.xcframework, embed: false }
+      - { sdk: Accelerate.framework }
+      - { sdk: CoreML.framework }
   PlusWidgets:
     type: app-extension
     platform: iOS

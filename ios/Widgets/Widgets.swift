@@ -21,7 +21,7 @@ struct DriveFace: View {
         if family == .small {
             DriveWrist(state: state).padding(.horizontal, 10).padding(.vertical, 6).themed(theme, .dark).activityBackgroundTint(.black)
         } else {
-            DriveCard(destination: destination, state: state).padding(16).themed(theme).liveBackground(theme)
+            DriveCard(destination: destination, state: state).padding(.horizontal, 16).padding(.vertical, 12).themed(theme).liveBackground(theme)
         }
     }
 }

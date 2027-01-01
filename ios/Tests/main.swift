@@ -45,5 +45,11 @@ for to in stride(from: 50.0, to: 0, by: -3) { if let k = wrist.check(turn: 2, to
 check(felt == ["close 616", "now 120", "now 35"], "buzzes: \(felt)")
 let mid = route.point(at: route.cum[20] + 1)
 check(Route.distance(mid, route.points[20]) < 3, "point along the route: \(mid)")
+// Everything the voice says on this drive was made ahead of time.
+var ahead = Set<String>()
+for t in route.turns { ahead.formUnion(TurnAlerts.coming(route, from: t.offset + 1)) }
+let missing = (json["voice"] as! [[String: Any]]).map { $0["say"] as! String }.filter { !ahead.contains($0) }
+print("Made ahead: \(ahead.count), missed: \(missing)")
+check(missing.count <= 2, "not ready in time: \(missing)")
 print(failed == 0 ? "Every alert and turn matches" : "\(failed) didn't match")
 exit(failed == 0 ? 0 : 1)

@@ -243,6 +243,26 @@ struct TurnAlerts {
         return d >= 0.2 * mile ? "\(tenths(d)) mi" : "\(feet(d)) ft"
     }
 
+    /// What the voice will probably say over the next few turns, soonest first, so it can be made
+    /// ahead of time. Works it out by driving there at town, road and highway speeds.
+    static func coming(_ route: Route, from here: Double, turns count: Int = 3) -> [String] {
+        let left = route.turns.filter { $0.offset > here + 8 }.prefix(count)
+        guard let last = left.last else { return [] }
+        var out: [(Double, String)] = []
+        for speed in [31.0, 15, 9] {
+            // From just before the last turn, so what's said right after it is included.
+            var alerts = TurnAlerts(), at = max(0, here), clock = 0.0
+            while at < last.offset {
+                if let a = alerts.check(route: route, along: at, speed: speed, voice: true, clock: clock), !out.contains(where: { $0.1 == a.say }) { out.append((at, a.say)) }
+                let next = route.turns.first { $0.offset > at + 8 }?.offset ?? last.offset
+                // Nothing is said in the middle of a long stretch.
+                let passed = route.turns.last { $0.offset <= at }?.offset ?? 0
+                if next - at > 2.5 * mile, at - passed > 2000 { at = next - 2.2 * mile; clock += 60 } else { at += speed * 0.25; clock += 0.25 }
+            }
+        }
+        return out.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+
     /// Call often. `clock` is seconds from any fixed point.
     mutating func check(route: Route, along here: Double, speed: Double, voice: Bool, clock: Double) -> Alert? {
         guard let i = route.turns.firstIndex(where: { $0.offset > here + 8 }) else { return nil }
