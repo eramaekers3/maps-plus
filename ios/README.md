@@ -7,6 +7,10 @@ this folder need one. The site talks to the phone through `src/lib/native.js`, w
 - Turn alerts play over your music. The next turn shows on the Lock Screen and in the Dynamic Island.
 - `Shared/Route.swift` mirrors `src/lib/geo.js` and the alert timing in `src/App.jsx`. `Tests/drive.json` is a drive worked out by the
   web code (`node ios/Tests/make-drive.mjs`); every build checks that the phone gives the same alerts at the same spots.
+- The voice is Kokoro, run on the phone by sherpa-onnx (`App/NaturalVoice.swift`). `ci/get-voice.sh` downloads both. The next few turns are made
+  ahead of time; the iPhone's own voice fills in if one isn't ready.
+- The watch app (`Watch/`) shows the next turn and buzzes. The iPhone sends each change (`App/WatchLink.swift`). Without the app open, the Live
+  Activity does it in the Smart Stack.
 - Widgets: search and one-tap directions to your places (`Shared/GoWidgets.swift`, fed by `src/lib/widget.js`).
 
 The look: the site sends what's picked in Customize (`theme.set`, from `src/lib/theme.js`), and `Theme.swift` turns it into the colors, fonts and

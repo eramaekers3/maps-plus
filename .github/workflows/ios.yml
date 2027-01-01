@@ -105,24 +105,30 @@ jobs:
           for screen in near far idle; do
             SIMCTL_CHILD_PLUS_DEMO=$screen xcrun simctl launch --terminate-running-process "$id" com.eramaekers.mapsplus.watchkitapp || { sleep 30; SIMCTL_CHILD_PLUS_DEMO=$screen xcrun simctl launch --terminate-running-process "$id" com.eramaekers.mapsplus.watchkitapp; }
             sleep 20
-            xcrun simctl io "$id" screenshot build/watch.png
+            xcrun simctl io "$id" screenshot build/watch.png; cp build/watch.png build/watch-$screen.png
             sips -s format jpeg -s formatOptions 70 -Z 500 build/watch.png --out build/small.jpg >/dev/null
             echo "WATCH-$screen:$(base64 -i build/small.jpg | tr -d '\n')"
           done
+      - name: Close the simulators
+        if: always()
+        run: (xcrun simctl shutdown all & sleep 40); pkill -f simctl || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: check
           path: |
             ios/build/screen.png
+            ios/build/card.png
+            ios/build/voice.txt
+            ios/build/watch-*.png
             ios/build/log.txt
 
   testflight:
-    needs: [keys, check]
+    needs: keys # not the simulators: they can take most of an hour
     # On iphone-app this is a practice run: it makes the release build but sends nothing.
     if: github.ref != 'refs/heads/main' || needs.keys.outputs.ready == 'yes'
     runs-on: macos-15-intel
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       ASC_KEY_ID: ${{ github.ref == 'refs/heads/main' && secrets.ASC_KEY_ID || '' }}
       ASC_ISSUER_ID: ${{ github.ref == 'refs/heads/main' && secrets.ASC_ISSUER_ID || '' }}
@@ -135,6 +141,9 @@ jobs:
       - name: Get XcodeGen
         run: |
           (curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o "$RUNNER_TEMP/x.zip" && unzip -q "$RUNNER_TEMP/x.zip" -d "$RUNNER_TEMP" && "$RUNNER_TEMP/xcodegen/bin/xcodegen" --version && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH") || brew install xcodegen || brew install xcodegen
+      - name: Check the directions math against the web app's
+        working-directory: ios
+        run: mkdir -p build && swiftc -o build/route-check Shared/Route.swift Shared/NextTurn.swift Tests/main.swift && build/route-check Tests/drive.json
       - name: Build and send to TestFlight
         working-directory: ios
         run: bash ci/testflight.sh
