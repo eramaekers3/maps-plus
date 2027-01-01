@@ -5,17 +5,20 @@ import { Icon, Toast } from './components/ui.jsx';
 import { toast } from './components/toast.js';
 import { HomePanel, SearchPanel, PlacePanel } from './views/HomePanel.jsx';
 import PlanPanel from './views/PlanPanel.jsx';
-import StopsPanel, { KINDS, filterStops } from './views/StopsPanel.jsx';
+import CarView from './views/CarView.jsx';
+import StopsPanel, { KINDS, filterStops, reachOf } from './views/StopsPanel.jsx';
 import DrivePanel, { TurnCard, Suggestion } from './views/DrivePanel.jsx';
 import { SettingsSheet, SaveTripSheet, LookSheet, FavPicker } from './views/Sheets.jsx';
 import { useApplyTheme, useThemePrefs, mainColor } from './lib/theme.js';
 import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip, setSettings } from './store.js';
-import { getRoutes, search, along, gasPrices } from './lib/api.js';
-import { rankStops } from './lib/stops.js';
+import { getRoutes, search } from './lib/api.js';
+import { findAlong, pricesAlong, piece } from './lib/finder.js';
+import { rankStops, SORTS } from './lib/stops.js';
+import { saveAhead } from './map/offline.js';
 import { logoFor } from './lib/brands.js';
 import { weatherAlong, worst, icon as wxIcon } from './lib/weather.js';
 import { describe, placeOf } from './lib/recommend.js';
-import { dist, project, indexAtTime, indexAtMeters, slice, overlap } from './lib/geo.js';
+import { dist, project, indexAtTime, overlap } from './lib/geo.js';
 import { dur, clock } from './lib/format.js';
 import { unlockSound, chime, speak, hush, keepSoundReady } from './lib/sound.js';
 import { isNative, tell } from './lib/native.js';
@@ -157,6 +160,7 @@ export default function App() {
   const [best, setBest] = useState(null);
   const [rerouteTick, setRerouteTick] = useState(0);
   const reqId = useRef(0);
+  const retry = useRef(0);
   const routesRef = useRef([]);
   routesRef.current = routes;
   const activeRef = useRef(0);
@@ -195,6 +199,7 @@ export default function App() {
   useEffect(() => {
     if (!plan || plan.stops.length < 2) return;
     const id = ++reqId.current;
+    clearTimeout(retry.current);
     setRouting(true);
     setRouteErr('');
     const t = setTimeout(async () => {
@@ -230,7 +235,11 @@ export default function App() {
       } catch (e) {
         if (id === reqId.current) {
           setRouteErr(e.message);
-          setRoutes([]);
+          // No signal mid-drive: keep the directions you have and try again in a bit.
+          if (driving && routesRef.current.length) {
+            clearTimeout(retry.current);
+            retry.current = setTimeout(() => setRerouteTick((x) => x + 1), 15000);
+          } else setRoutes([]);
         }
       } finally {
         if (id === reqId.current) setRouting(false);
@@ -262,7 +271,7 @@ export default function App() {
   };
 
   /* ---------- Stops along the way ---------- */
-  const [stopsQ, setStopsQ] = useState({ kind: 'gas', mode: 'time', minutes: 45, within: 120, fuelUnit: 'miles', milesLeft: '', pct: '', searched: false, detourMax: null, aheadMi: null, brands: [], favOnly: false });
+  const [stopsQ, setStopsQ] = useState({ kind: 'gas', reach: '120', sort: 'best', fuelOn: false, fuelUnit: 'miles', milesLeft: '', pct: '', searched: false, detourMax: null, brands: [], favOnly: false });
   const [pois, setPois] = useState([]);
   const [poiLoading, setPoiLoading] = useState(false);
   const [poiErr, setPoiErr] = useState('');
@@ -276,120 +285,80 @@ export default function App() {
   useEffect(() => {
     if (panel !== 'stops' || !routes[active]) return;
     let gone = false;
+    const r = routes[active];
+    const q = stopsQ;
+    const from = driving ? alongRef.current.along : 0;
+    const fromT = driving ? alongRef.current.time : 0;
+    let to = r.meters;
+    let info = '';
+    let fuel = null;
+    const left = q.fuelUnit === 'pct' ? (+q.pct / 100) * (settings.rangeMiles || 300) : +q.milesLeft;
+    if (q.kind === 'gas' && q.fuelOn && left) {
+      const reserve = Math.max(15, 0.12 * (settings.rangeMiles || 300));
+      const usable = Math.max(20, left - reserve);
+      to = Math.min(r.meters, from + usable * 1609.344);
+      info = left <= reserve + 5 ? 'You’re running low. Here’s the gas coming up.' : to >= r.meters ? `You can make it there with about ${Math.round(left - (r.meters - from) / 1609.344)} mi to spare.` : `Fill up in the next ${Math.round(usable)} mi. That keeps a ${Math.round(reserve)} mi cushion.`;
+      fuel = { left, from };
+    } else {
+      const reach = reachOf(q.reach);
+      if (reach.min) to = r.cum[indexAtTime(r, fromT + reach.min * 60)];
+      else if (reach.mi) to = Math.min(r.meters, from + reach.mi * 1609.344);
+    }
+    to = Math.max(to, Math.min(r.meters, from + 1500));
+    const favs = (settings.favBrands || {})[q.kind] || [];
+    let prices = [];
+    let found = [];
+    const show = () => {
+      if (gone) return;
+      const { list } = rankStops({ found, prices, r, from, to, fuel, favs, tankGallons: settings.tankGallons || 14, rangeMiles: settings.rangeMiles || 300 });
+      setPois(list);
+    };
+    setPoiLoading(true);
+    setPoiErr('');
+    setPoiInfo(info);
+    setPicked(null);
+    setPois([]);
     const t = setTimeout(async () => {
-      const r = routes[active];
-      const last = r.points.length - 1;
-      const base = driving ? progRef.current : 0;
-      const baseT = r.times[base];
-      const baseD = r.cum[base];
-      const startMs = driving ? Date.now() - baseT * 1000 : Date.parse(r.departure) || Date.now();
-      let i0;
-      let i1;
-      let info = '';
-      let target = null;
-      let fuel = null;
-      const q = stopsQ;
-      if (q.kind === 'gas' && q.mode === 'fuel') {
-        const left = q.fuelUnit === 'pct' ? (+q.pct / 100) * (settings.rangeMiles || 300) : +q.milesLeft;
-        if (!left) {
-          setPois([]);
-          setPoiInfo('Enter how much fuel you have and I’ll find gas before you run low.');
-          setPoiErr('');
-          return;
-        }
-        const reserve = Math.max(15, 0.12 * (settings.rangeMiles || 300));
-        const usable = (left - reserve) * 1609.344;
-        const remaining = r.meters - baseD;
-        if (usable <= 0) {
-          i0 = base;
-          i1 = indexAtMeters(r, baseD + 20 * 1609.344);
-          info = `You’re running low. Here’s the closest gas ahead.`;
-        } else if (remaining < usable * 0.95) {
-          i0 = indexAtMeters(r, Math.max(baseD, r.meters - 40 * 1609.344));
-          i1 = last;
-          info = `You can make it to ${plan.stops[plan.stops.length - 1].name} with about ${Math.round(left - remaining / 1609.344)} mi to spare. Gas near the end of the drive:`;
-        } else {
-          i0 = indexAtMeters(r, baseD + usable * 0.5);
-          i1 = indexAtMeters(r, baseD + usable);
-          info = `Fill up within the next ${Math.round(usable / 1609.344)} mi. These keep a ${Math.round(reserve)} mi cushion, best picks get the most out of your tank.`;
-        }
-        fuel = { left, baseD, end: r.cum[i1] };
-      } else if (q.mode === 'within') {
-        // Everything from here to the next N hours, ranked by favorites, price and detour.
-        i0 = base;
-        i1 = indexAtTime(r, baseT + q.within * 60);
-        if (r.times[last] - baseT < q.within * 60) info = 'That’s past the end of the drive, so here’s everything on the way.';
-      } else {
-        target = baseT + q.minutes * 60;
-        if (target > r.times[last]) {
-          info = `You’ll arrive before then, so here are options near the end.`;
-          target = r.times[last] - 300;
-        }
-        i0 = indexAtTime(r, Math.max(baseT, target - 12 * 60));
-        i1 = indexAtTime(r, target + 12 * 60);
-      }
-      if (i1 - i0 < 2) i1 = Math.min(last, i0 + 2);
-      setPoiLoading(true);
-      setPoiErr('');
-      setPoiInfo(info);
       try {
-        // Regular search, plus a wider look for your favorites, plus gas prices (if set up).
-        const favs = ((settings.favBrands || {})[q.kind] || []).slice(0, 4);
-        const w0 = target != null ? indexAtTime(r, Math.max(baseT, target - 25 * 60)) : i0;
-        const w1 = target != null ? indexAtTime(r, target + 25 * 60) : i1;
-        const [found, favFound, priceRes] = await Promise.all([
-          along(slice(r, i0, i1), q.kind, q.mode === 'within' ? 600 : 480),
-          Promise.all(favs.map((f) => along(slice(r, w0, Math.max(w1, w0 + 2)), 'brand', 600, f).catch(() => []))).then((x) => x.flat()),
-          q.kind === 'gas' ? gasPrices(slice(r, Math.min(i0, w0), Math.max(i1, w1)), settings.fuelType || 'REGULAR_UNLEADED').catch(() => ({ stations: [] })) : Promise.resolve({ stations: [] }),
-        ]);
+        const priced =
+          q.kind === 'gas'
+            ? pricesAlong(r, from, to, settings.fuelType || 'REGULAR_UNLEADED').then((p) => {
+                prices = p.stations;
+                if (p.capped && !gone) setPoiInfo([info, 'Gas prices are paused for now (free daily limit).'].filter(Boolean).join(' '));
+                show();
+              })
+            : null;
+        const { missed } = await findAlong(r, q.kind, from, to, { favs, stopped: () => gone, onFound: (list) => ((found = list), show()) });
+        await priced;
         if (gone) return;
-        const ranked = rankStops({
-          found,
-          favFound: favFound.filter((p) => favs.some((f) => `${p.brand || ''} ${p.name}`.toLowerCase().includes(f.toLowerCase()))),
-          prices: priceRes.stations || [],
-          r,
-          i0: Math.min(i0, w0),
-          i1: Math.max(i1, w1),
-          baseT,
-          startMs,
-          target,
-          fuel,
-          favs,
-          tankGallons: settings.tankGallons || 14,
-          rangeMiles: settings.rangeMiles || 300,
-        });
-        // How far each place is from you along the route (from the start when planning).
-        const scored = ranked.list.map((p) => ({ ...p, aheadM: r.cum[p.idx] - baseD }));
-        if (q.kind === 'gas' && priceRes.available === false && priceRes.capped) setPoiInfo((x) => [x, 'Gas prices are paused for now (free monthly limit). Stations are ranked by timing and detour.'].filter(Boolean).join(' '));
-        // Every option goes on the map; the filters narrow it down without a new search.
-        setPois(scored);
-        setPicked(null);
+        show();
+        if (missed) setPoiInfo([info, 'Part of the road couldn’t be checked, so some places may be missing.'].filter(Boolean).join(' '));
         setStopsQ((x) => (x.searched ? x : { ...x, searched: true }));
       } catch (e) {
         if (!gone) setPoiErr(e.message);
       } finally {
         if (!gone) setPoiLoading(false);
       }
-    }, 450);
+    }, 250);
     return () => {
       gone = true;
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panel, stopsQ.kind, stopsQ.mode, stopsQ.minutes, stopsQ.within, stopsQ.fuelUnit, stopsQ.milesLeft, stopsQ.pct, routes, active, settings.favBrands, settings.fuelType]);
+  }, [panel, stopsQ.kind, stopsQ.reach, stopsQ.fuelOn, stopsQ.fuelOn && stopsQ.fuelUnit, stopsQ.fuelOn && stopsQ.milesLeft, stopsQ.fuelOn && stopsQ.pct, routes, active, settings.favBrands, settings.fuelType]);
 
-  useEffect(() => setStopsQ((q) => (q.brands && q.brands.length ? { ...q, brands: [] } : q)), [stopsQ.kind]);
-  const shownPois = useMemo(() => filterStops(pois, stopsQ, stopsQ.kind), [pois, stopsQ]);
-  // Picking a distance: show everything up to there (switching "Stop in…" to "Within…").
-  const pickAhead = (mi) => {
-    setStopsQ((q) => {
-      if (mi == null || q.mode !== 'time' || !r) return { ...q, aheadMi: mi };
-      const base = driving ? progRef.current : 0;
-      const i = indexAtMeters(r, r.cum[base] + mi * 1609.344);
-      const mins = Math.max(15, Math.ceil((r.times[i] - r.times[base]) / 60 / 15) * 15);
-      return { ...q, aheadMi: mi, mode: 'within', within: mins };
-    });
-  };
+  // Distances and times from where you are now; what you've passed drops off.
+  const passed = driving ? Math.round(spot.along / 400) * 400 : 0;
+  const shownPois = useMemo(() => {
+    const r = routes[active];
+    if (!r || !pois.length) return [];
+    const t0 = driving ? alongRef.current.time : 0;
+    const d0 = driving ? alongRef.current.along : 0;
+    const start = driving ? Date.now() : Date.parse(r.departure) || Date.now();
+    const live = pois.filter((p) => !driving || p.along > d0 - 150).map((p) => ({ ...p, aheadM: p.along - d0, inSec: p.time - t0, etaAt: start + (p.time - t0) * 1000 }));
+    return filterStops(live, stopsQ, stopsQ.kind).sort(SORTS[stopsQ.sort] || SORTS.best);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pois, stopsQ, passed, driving]);
   // Straight to a place you picked: while driving it becomes the new destination.
   const goPoi = (p) => {
     const dest = { name: p.brand && !p.name.includes(p.brand) ? `${p.brand} ${p.name}` : p.name, address: p.address, lat: p.lat, lon: p.lon };
@@ -431,6 +400,24 @@ export default function App() {
   const [lastCheck, setLastCheck] = useState(null);
   // Turn alerts: 'voice', 'chime' or 'off'. The mute button on the map only lasts for this drive.
   const [muted, setMuted] = useState(false);
+  // Car view: just the map and the turn, for a phone on a mount. Lasts until you leave it or the drive ends.
+  const [car, setCar] = useState(false);
+  const [carButtons, setCarButtons] = useState(false);
+  const inCar = driving && car && panel === 'drive';
+  // Nobody should have to tap while driving: if the map gets bumped, it goes back to you.
+  useEffect(() => {
+    if (!inCar || follow) return;
+    const t = setTimeout(() => setFollow(true), 10000);
+    return () => clearTimeout(t);
+  }, [inCar, follow]);
+  useEffect(() => {
+    if (inCar) document.documentElement.style.setProperty('--sheet-h', '120px');
+  }, [inCar]);
+  const removeStop = (s) => {
+    const before = planRef.current.stops;
+    setPlan((p) => ({ ...p, stops: p.stops.filter((x) => x.key !== s.key) }));
+    toast(`Removed ${s.name}`, { action: { label: 'Undo', run: () => planRef.current && setPlan((p) => ({ ...p, stops: [p.stops[0], ...before.slice(1).filter((x) => x.key === s.key || p.stops.some((y) => y.key === x.key))] })) } });
+  };
   const sound = muted ? 'off' : settings.sound || 'chime';
   const soundRef = useRef(sound);
   soundRef.current = sound;
@@ -448,7 +435,10 @@ export default function App() {
       if (t && t.plan && Date.now() - t.at < 12 * 3600000) {
         const stops = t.plan.stops.map((x) => (x.me ? ME() : { ...x, key: kk() }));
         setPlan({ ...t.plan, stops, when: t.driving || t.plan.when.mode === 'now' || t.plan.when.time < Date.now() ? { mode: 'now', time: Date.now() } : t.plan.when });
-        if (t.driving) resume.current = true;
+        if (t.driving) {
+          resume.current = true;
+          setCar(!!t.car);
+        }
         else setPanel('plan');
         setDetent(t.driving ? 'peek' : 'half');
       }
@@ -459,12 +449,12 @@ export default function App() {
   }, []);
   useEffect(() => {
     try {
-      if (plan && ['plan', 'stops', 'drive'].includes(panel)) localStorage.setItem(TRIP_KEY, JSON.stringify({ plan: { ...plan, stops: plan.stops.map(({ key, ...x }) => x) }, driving, at: Date.now() }));
+      if (plan && ['plan', 'stops', 'drive'].includes(panel)) localStorage.setItem(TRIP_KEY, JSON.stringify({ plan: { ...plan, stops: plan.stops.map(({ key, ...x }) => x) }, driving, car, at: Date.now() }));
       else if (!plan) localStorage.removeItem(TRIP_KEY);
     } catch {
       /* ignore */
     }
-  }, [plan, driving, panel]);
+  }, [plan, driving, panel, car]);
   // Resume driving once we know where you are.
   useEffect(() => {
     if (!resume.current || !pos || !plan) return;
@@ -505,9 +495,13 @@ export default function App() {
       /* not allowed */
     }
     unlockSound(); // this tap is what lets chimes play later
+    // Said right away, so you know the voice is working before you pull out.
+    const to = planRef.current.stops[planRef.current.stops.length - 1];
+    if (settings.sound === 'voice') speak(`Okay, let's go! Directions to ${to.name}.`, 5);
   };
   const endDrive = () => {
     setDriving(false);
+    setCar(false);
     try {
       localStorage.removeItem('mapsplus.trip');
     } catch {
@@ -541,8 +535,8 @@ export default function App() {
   }, [driving]);
 
   const r = routes[active];
-  const say = (text, kind = 'soon') => {
-    if (soundRef.current === 'voice') speak(text);
+  const say = (text, kind = 'soon', wait) => {
+    if (soundRef.current === 'voice') speak(text, wait);
     else if (soundRef.current === 'chime') chime(kind);
   };
 
@@ -572,14 +566,14 @@ export default function App() {
     const stops = planRef.current.stops;
     if (stops.length > 2 && r.legs[0] && idx >= r.legs[0].end - 3 && dist([pos.lon, pos.lat], [stops[1].lon, stops[1].lat]) < 120) {
       toast(`Arrived at ${stops[1].name}`);
-      say(`Arrived at ${stops[1].name}.`, 'arrive');
+      say(`You've arrived at ${stops[1].name}!`, 'arrive', 5);
       setPlan((p) => ({ ...p, stops: [p.stops[0], ...p.stops.slice(2)] }));
       return;
     }
     // Reached the destination.
     const lastPt = r.points[r.points.length - 1];
     if (idx >= r.points.length - 4 && dist([pos.lon, pos.lat], lastPt) < 80) {
-      say('You have arrived.', 'arrive');
+      say(`You made it! Welcome to ${stops[stops.length - 1].name}.`, 'arrive', 5);
       toast(`Arrived at ${stops[stops.length - 1].name}`);
       endDrive();
       // Trip's done: back to the map instead of reopening old directions later.
@@ -640,6 +634,45 @@ export default function App() {
   }, [driving, r, plan, sound, settings.banners]);
   useEffect(() => {
     if (isNative && !driving) tell('drive.end');
+  }, [driving]);
+  useEffect(() => {
+    if (isNative) tell('sound.voice', { name: settings.voice || 'heart' });
+  }, [settings.voice]);
+
+  // Saves the map for the next 40 miles, for where there's no signal.
+  useEffect(() => {
+    if (!driving) return;
+    const save = () => {
+      const r = routesRef.current[activeRef.current];
+      if (!r) return;
+      const from = alongRef.current.along;
+      const pts = [];
+      for (let d = from; d < Math.min(r.meters, from + 64000); d += 900) pts.push(piece(r, d, Math.min(r.meters, d + 1))[0]);
+      if (pts.length) saveAhead(pts);
+    };
+    const first = setTimeout(save, 6000);
+    const t = setInterval(save, 120000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, [driving]);
+  // maps+ can stay open for days: when you come back to it, switch to the newest version.
+  useEffect(() => {
+    let left = Date.now();
+    const look = async () => {
+      if (document.visibilityState !== 'visible') return void (left = Date.now());
+      if (!import.meta.env.PROD || driving || Date.now() - left < 120000) return;
+      try {
+        const html = await (await fetch('/', { cache: 'no-store' })).text();
+        const now = /assets\/index-[\w-]+\.js/.exec(html);
+        if (now && !document.querySelector(`script[src*="${now[0]}"]`)) location.reload();
+      } catch {
+        /* offline */
+      }
+    };
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
   }, [driving]);
   // Back in maps+: carry on from here without repeating what was said while you were away.
   useEffect(() => {
@@ -716,7 +749,7 @@ export default function App() {
       }
       if (s) {
         setSuggestion(s);
-        say(s.title.replace('·', ','), 'alert');
+        say(s.title.replace('·', ','), 'alert', 6);
       }
       setLastCheck(Date.now());
     } catch {
@@ -853,7 +886,7 @@ export default function App() {
     }
     if (panel === 'stops') {
       const icon = KINDS.find((k) => k.id === stopsQ.kind).icon;
-      shownPois.forEach((p, i) =>
+      shownPois.slice(0, 200).forEach((p, i) =>
         out.push({
           id: `poi${p.id || i}`,
           kind: `poi k-${stopsQ.kind}`,
@@ -876,9 +909,9 @@ export default function App() {
   }, [panel, results, place, plan, weather, active, shownPois, picked, stopsQ.kind, places, driving]);
 
   // Show every option (and you, while driving) when the list or the filters change.
-  const shownKey = shownPois.map((p) => p.id).join('|');
+  const shownKey = `${stopsQ.kind}:${stopsQ.reach}:${stopsQ.fuelOn}:${stopsQ.detourMax}:${stopsQ.favOnly}:${stopsQ.brands.join()}:${poiLoading}`;
   useEffect(() => {
-    if (panel !== 'stops' || !shownPois.length || !mapRef.current) return;
+    if (panel !== 'stops' || poiLoading || !shownPois.length || !mapRef.current) return;
     const pts = shownPois.map((p) => [p.lon, p.lat]);
     if (driving && posRef.current) pts.push([posRef.current.lon, posRef.current.lat]);
     mapRef.current.flat();
@@ -1018,13 +1051,13 @@ export default function App() {
         all={pois}
         results={shownPois}
         driving={driving}
-        onAhead={pickAhead}
+        canExtend={!stopsQ.fuelOn && ['30', '60', '120', '240'].includes(stopsQ.reach) && remaining > reachOf(stopsQ.reach).min * 60}
+        onExtend={() => setStopsQ((q) => ({ ...q, reach: { 30: '60', 60: '120', 120: '240', 240: 'all' }[q.reach] }))}
         onGo={goPoi}
         loading={poiLoading}
         error={poiErr}
         info={poiInfo}
         picked={picked}
-        routeSeconds={remaining}
         favs={(settings.favBrands || {})[stopsQ.kind] || []}
         onFav={(name) => {
           const all = { gas: [], food: [], coffee: [], ...(settings.favBrands || {}) };
@@ -1052,7 +1085,17 @@ export default function App() {
       <DrivePanel
         remaining={remaining}
         meters={remainingM}
-        dest={plan.stops[plan.stops.length - 1]}
+        stops={plan.stops.slice(1).map((x, i) => {
+          const end = r.legs[i] ? r.legs[i].end : r.points.length - 1;
+          return { ...x, meters: Math.max(0, r.cum[end] - here.along), at: Date.now() + Math.max(0, r.times[end] - here.time) * 1000 };
+        })}
+        onRemove={removeStop}
+        onCar={() => {
+          setCar(true);
+          setCarButtons(true);
+          setDetent('peek');
+          setFollow(true);
+        }}
         ahead={ahead}
         checking={checking}
         lastCheck={lastCheck}
@@ -1073,7 +1116,7 @@ export default function App() {
         }}
         onEnd={endDrive}
         onQuick={(kind) => {
-          setStopsQ((q) => ({ ...q, kind, mode: kind === 'gas' && (q.milesLeft || q.pct) ? 'fuel' : 'time', minutes: q.minutes || 30 }));
+          setStopsQ((q) => ({ ...q, kind, brands: [] }));
           setPanel('stops');
           setDetent('half');
         }}
@@ -1109,19 +1152,20 @@ export default function App() {
       <MapView
         ref={mapRef}
         dark={dark}
-        look={settings.mapLook || 'warm'}
+        look={settings.mapLook || 'clear'}
         accent={mainColor(theme)}
         routes={showRoutes}
         active={active}
         snap={driving ? r : null}
         follow={driving && follow}
-        followInset={Math.min(sheetH, window.innerHeight * 0.5) + 24}
+        followInset={inCar ? 130 : Math.min(sheetH, window.innerHeight * 0.5) + 24}
         followZoom={followZoom}
         followBearing={routeBearing}
         onPickRoute={(i) => !driving && setActive(i)}
         markers={markers}
         user={pos}
         onDragStart={() => driving && setFollow(false)}
+        onTap={() => inCar && setCarButtons((x) => !x)}
         onLongPress={(p) => {
           if (driving) return;
           showPlace({ name: 'Dropped Pin', address: `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`, lat: p.lat, lon: p.lon });
@@ -1134,7 +1178,33 @@ export default function App() {
           maps<b>+</b>
         </div>
       )}
-      {driving && (
+      {inCar && (
+        <CarView
+          upcoming={upcoming}
+          liveShift={() => {
+            const a = mapRef.current && mapRef.current.along();
+            return a == null ? 0 : a - here.along;
+          }}
+          remaining={remaining}
+          meters={remainingM}
+          ahead={ahead}
+          nextStop={plan.stops.length > 2 && r && r.legs[0] ? { name: plan.stops[1].name, in: dur(r.times[r.legs[0].end] - here.time) } : null}
+          muted={muted}
+          canMute={settings.sound !== 'off'}
+          buttons={carButtons}
+          onButtons={setCarButtons}
+          onMute={() => {
+            if (!muted) hush();
+            setMuted(!muted);
+          }}
+          onExit={() => setCar(false)}
+          onStops={() => {
+            setPanel('stops');
+            setDetent('half');
+          }}
+        />
+      )}
+      {driving && !inCar && (
         <TurnCard
           upcoming={upcoming}
           liveShift={() => {
@@ -1144,7 +1214,7 @@ export default function App() {
         />
       )}
 
-      <div className={`fab-stack${driving ? ' drive-fabs' : ''}`}>
+      {!inCar && <div className={`fab-stack${driving ? ' drive-fabs' : ''}`}>
         <div className="fab-group glass">
           <button className="t-c3" onClick={() => setSettingsOpen(true)} aria-label="Settings">
             <Icon name="settings" />
@@ -1190,15 +1260,15 @@ export default function App() {
             </button>
           )}
         </div>
-      </div>
+      </div>}
 
       {driving && <Suggestion s={suggestion} onAccept={acceptSuggestion} onDismiss={() => ((dismissed.current = suggestion ? Math.max(0, suggestion.saves) : 0), setSuggestion(null))} />}
 
-      <CardSheet detent={detent} onDetent={changeDetent} onHeight={setSheetH} peek={driving ? (ahead ? 222 : 166) : panel === 'home' ? 150 : 170}>
+      {!inCar && <CardSheet detent={detent} onDetent={changeDetent} onHeight={setSheetH} peek={driving ? (ahead ? 222 : 166) : panel === 'home' ? 150 : 170}>
         <div className="swap" key={panel}>
           {content}
         </div>
-      </CardSheet>
+      </CardSheet>}
 
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
       {favKind && <FavPicker kind={favKind} seen={pois.map((p) => p.brand).filter(Boolean)} onClose={() => setFavKind(null)} />}

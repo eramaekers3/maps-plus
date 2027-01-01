@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Icon, Seg, Loading, Logo } from '../components/ui.jsx';
 import { clock, dur, miles } from '../lib/format.js';
 import { brandOf } from '../lib/brands.js';
@@ -7,9 +8,21 @@ export const KINDS = [
   { id: 'food', name: 'Fast food', icon: 'burger' },
   { id: 'coffee', name: 'Coffee', icon: 'coffee' },
 ];
-const MINS = [15, 30, 45, 60, 90, 120];
 const DETOURS = [null, 2, 5, 10]; // minutes
-const AHEAD = [null, 5, 10, 25, 50]; // miles
+// How far to look: a time or a distance, whichever is easier to think in.
+const REACH = [
+  { id: '30', name: '30 min', min: 30 },
+  { id: '60', name: '1 hr', min: 60 },
+  { id: '120', name: '2 hr', min: 120 },
+  { id: '240', name: '4 hr', min: 240 },
+  { id: 'all', name: 'Whole trip' },
+  { id: '10mi', name: '10 mi', mi: 10 },
+  { id: '25mi', name: '25 mi', mi: 25 },
+  { id: '50mi', name: '50 mi', mi: 50 },
+  { id: '100mi', name: '100 mi', mi: 100 },
+];
+export const reachOf = (id) => REACH.find((x) => x.id === id) || REACH[2];
+const SHOW = 40; // rows at first
 
 const title = (p) => (p.brand && !p.name.includes(p.brand) ? `${p.brand} · ${p.name}` : p.name);
 const ago = (iso) => {
@@ -21,11 +34,10 @@ const ago = (iso) => {
   return `${Math.round(m / 1440)} days ago`;
 };
 
-/** Narrow the places down by detour, distance ahead and company (applied on the phone, no new search). */
+/** Narrow the places down by detour and company (applied on the phone, no new search). */
 export function filterStops(list, q, kind) {
   return list.filter((p) => {
     if (q.detourMax != null && p.detour != null && p.detour > q.detourMax * 60) return false;
-    if (q.aheadMi != null && p.aheadM != null && p.aheadM > q.aheadMi * 1609.344) return false;
     if (q.favOnly && !p.fav) return false;
     if (q.brands && q.brands.length && !q.brands.includes(brandOf(p, kind))) return false;
     return true;
@@ -90,7 +102,8 @@ function PoiCard({ p, kind, isFav, driving, onAdd, onGo, onFav, onClose }) {
   );
 }
 
-function Filters({ q, setQ, all, shown, kind, favs, fromLabel, onAhead }) {
+function Filters({ q, setQ, all, shown, kind, favs, rangeMiles, onEditFavs }) {
+  const [more, setMore] = useState(false);
   // Companies found, most stations first (your favorites up front).
   const counts = new Map();
   for (const p of all) {
@@ -101,25 +114,15 @@ function Filters({ q, setQ, all, shown, kind, favs, fromLabel, onAhead }) {
   const brands = [...counts.entries()].sort((a, b) => isFavBrand(b[0]) - isFavBrand(a[0]) || b[1] - a[1] || a[0].localeCompare(b[0]));
   const sel = q.brands || [];
   const toggle = (b) => setQ({ ...q, brands: sel.includes(b) ? sel.filter((x) => x !== b) : [...sel, b] });
-  const active = q.detourMax != null || q.aheadMi != null || q.favOnly || sel.length > 0;
+  const active = q.detourMax != null || q.favOnly || sel.length > 0;
   return (
     <div className="filters">
       <div className="filter-row">
-        <span className="fl">Detour</span>
+        <span className="fl">Next</span>
         <div className="chips scroll">
-          {DETOURS.map((d) => (
-            <button key={String(d)} className={`chip${q.detourMax === d ? ' on' : ''}`} onClick={() => setQ({ ...q, detourMax: d })}>
-              {d == null ? 'Any' : `≤ ${d} min`}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="filter-row">
-        <span className="fl">{fromLabel}</span>
-        <div className="chips scroll">
-          {AHEAD.map((m) => (
-            <button key={String(m)} className={`chip${q.aheadMi === m ? ' on' : ''}`} onClick={() => onAhead(m)}>
-              {m == null ? 'Any' : `${m} mi`}
+          {REACH.map((x) => (
+            <button key={x.id} className={`chip${!q.fuelOn && q.reach === x.id ? ' on' : ''}`} onClick={() => setQ({ ...q, reach: x.id, fuelOn: false })}>
+              {x.name}
             </button>
           ))}
         </div>
@@ -140,32 +143,65 @@ function Filters({ q, setQ, all, shown, kind, favs, fromLabel, onAhead }) {
           </div>
         </div>
       )}
-      {all.length > 0 && (
+      {more && (
+        <>
+          <div className="filter-row">
+            <span className="fl">Detour</span>
+            <div className="chips scroll">
+              {DETOURS.map((d) => (
+                <button key={String(d)} className={`chip${q.detourMax === d ? ' on' : ''}`} onClick={() => setQ({ ...q, detourMax: d })}>
+                  {d == null ? 'Any' : `≤ ${d} min`}
+                </button>
+              ))}
+            </div>
+          </div>
+          {kind === 'gas' && <FuelLeft q={q} setQ={setQ} rangeMiles={rangeMiles} />}
+          <button className="btn ghost small" onClick={onEditFavs}>
+            <Icon name="heartOn" size={14} /> {favs.length ? 'Edit favorites' : 'Pick favorites'}
+          </button>
+        </>
+      )}
         <div className="filter-sum">
-          <span>
-            {active ? `${shown.length} of ${all.length}` : `${all.length}`} on the map
-          </span>
+          <button className="link" onClick={() => setMore(!more)}>{more ? 'Fewer options' : kind === 'gas' ? 'Detour, fuel, favorites' : 'Detour, favorites'}</button>
+          {all.length > 0 && <span>{active ? `${shown.length} of ${all.length}` : `${all.length}`} found</span>}
           {active && (
-            <button className="link" onClick={() => setQ({ ...q, detourMax: null, aheadMi: null, favOnly: false, brands: [] })}>
+            <button className="link" onClick={() => setQ({ ...q, detourMax: null, favOnly: false, brands: [] })}>
               Clear filters
             </button>
           )}
         </div>
-      )}
     </div>
   );
 }
 
-export default function StopsPanel({ q, setQ, rangeMiles, all = [], results, loading, error, info, picked, onPick, onAdd, onGo, onClose, routeSeconds, favs = [], onFav, onUnfav, onEditFavs, driving, onAhead }) {
+/** Gas you can reach with what's in the tank. */
+function FuelLeft({ q, setQ, rangeMiles }) {
+  const pct = q.fuelUnit === 'pct';
+  const put = (v) => setQ({ ...q, [pct ? 'pct' : 'milesLeft']: v, fuelOn: !!+v });
+  return (
+    <div className="filter-row">
+      <span className="fl">Fuel</span>
+      <div className="fuel-in">
+        <input className="input" inputMode="numeric" aria-label="Fuel left" value={pct ? q.pct : q.milesLeft} placeholder={pct ? '40' : '120'} onChange={(e) => put(e.target.value.replace(/\D/g, ''))} />
+        <button className="chip" onClick={() => setQ({ ...q, fuelUnit: pct ? 'miles' : 'pct', fuelOn: false })}>{pct ? `% of ${rangeMiles} mi` : 'miles left'}</button>
+        {q.fuelOn && <button className="chip" onClick={() => setQ({ ...q, fuelOn: false })}>Clear</button>}
+      </div>
+    </div>
+  );
+}
+
+export default function StopsPanel({ q, setQ, rangeMiles, all = [], results, loading, error, info, picked, onPick, onAdd, onGo, onClose, canExtend, onExtend, favs = [], onFav, onUnfav, onEditFavs, driving }) {
+  const [rows, setRows] = useState(SHOW);
   const favToggle = (p) => (p.fav ? onUnfav(favs.find((f) => `${p.brand || ''} ${p.name}`.toLowerCase().includes(f.toLowerCase()))) : onFav(brandOf(p, q.kind)));
-  const label = KINDS.find((k) => k.id === q.kind).name.toLowerCase();
-  const maxMin = Math.max(15, Math.min(600, Math.floor((routeSeconds || 3600) / 60) - 5));
+  const names = { gas: 'gas', food: 'fast food', coffee: 'coffee' };
+  const reach = reachOf(q.reach);
+  const where = q.fuelOn ? 'You can reach on this tank' : reach.min ? `Everything in the next ${reach.name}` : reach.mi ? `Everything in the next ${reach.mi} miles` : 'Everything on the whole trip';
   return (
     <div className="panel">
       <div className="panel-head">
         <div className="grow">
           <h2>Stops on the way</h2>
-          <p>Ranked by timing, detour time{q.kind === 'gas' ? ', price' : ''} and your favorites</p>
+          <p>{where}{favs.length ? ', favorites first' : ''}</p>
         </div>
         <button className="close-x" onClick={onClose} aria-label="Back">
           <Icon name="x" size={18} />
@@ -176,110 +212,31 @@ export default function StopsPanel({ q, setQ, rangeMiles, all = [], results, loa
 
       <div className="kind-row">
         {KINDS.map((k) => (
-          <button key={k.id} className={`kind k-${k.id}${q.kind === k.id ? ' on' : ''}`} onClick={() => setQ({ ...q, kind: k.id, mode: k.id === 'gas' ? q.mode : 'time' })}>
+          <button key={k.id} className={`kind k-${k.id}${q.kind === k.id ? ' on' : ''}`} onClick={() => (setRows(SHOW), setQ({ ...q, kind: k.id, brands: [], sort: q.sort === 'price' && k.id !== 'gas' ? 'best' : q.sort }))}>
             <span className="ke"><Icon name={k.icon} size={24} /></span>
             {k.name}
           </button>
         ))}
       </div>
 
-      <Seg
-        small
-        value={q.kind !== 'gas' && q.mode === 'fuel' ? 'time' : q.mode}
-        options={[
-          { id: 'time', name: 'Stop in…' },
-          { id: 'within', name: 'Within…' },
-          ...(q.kind === 'gas' ? [{ id: 'fuel', name: 'Fuel left' }] : []),
-        ]}
-        onChange={(mode) => setQ({ ...q, mode })}
-      />
+      <Filters q={q} setQ={setQ} all={all} shown={results} kind={q.kind} favs={favs} rangeMiles={rangeMiles} onEditFavs={onEditFavs} />
 
-      {q.mode === 'within' ? (
-        <div className="card">
-          <div className="card-head"><h2>Show everything in the next</h2></div>
-          <div className="slider-row">
-            <b>{q.within < 60 ? `${q.within} min` : `${Math.floor(q.within / 60)}h${q.within % 60 ? ` ${q.within % 60}m` : ''}`}</b>
-            <input type="range" min={15} max={Math.max(30, maxMin)} step={15} value={Math.min(q.within, Math.max(30, maxMin))} onChange={(e) => setQ({ ...q, within: +e.target.value })} />
-          </div>
-          <div className="chips" style={{ marginTop: 10 }}>
-            {[30, 60, 120, 180, 240].filter((m) => m <= Math.max(30, maxMin + 15)).map((m) => (
-              <button key={m} className={`chip${q.within === m ? ' on' : ''}`} onClick={() => setQ({ ...q, within: m })}>
-                {m < 60 ? `${m}m` : `${m / 60}h`}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : q.mode === 'time' || q.kind !== 'gas' ? (
-        <div className="card">
-          <div className="card-head"><h2>When do you want to stop?</h2></div>
-          <div className="slider-row">
-            <b>{q.minutes < 60 ? `${q.minutes} min` : `${Math.floor(q.minutes / 60)}h${q.minutes % 60 ? ` ${q.minutes % 60}m` : ''}`}</b>
-            <input type="range" min={5} max={maxMin} step={5} value={Math.min(q.minutes, maxMin)} onChange={(e) => setQ({ ...q, minutes: +e.target.value })} />
-          </div>
-          <div className="chips" style={{ marginTop: 10 }}>
-            {MINS.filter((m) => m <= maxMin).map((m) => (
-              <button key={m} className={`chip${q.minutes === m ? ' on' : ''}`} onClick={() => setQ({ ...q, minutes: m })}>
-                {m < 60 ? `${m}m` : `${m / 60}h`}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="card">
-          <div className="card-head"><h2>How much fuel is left?</h2></div>
-          <Seg
-            small
-            value={q.fuelUnit}
-            options={[
-              { id: 'miles', name: 'Miles left' },
-              { id: 'pct', name: '% of tank' },
-            ]}
-            onChange={(fuelUnit) => setQ({ ...q, fuelUnit })}
-          />
-          <div className="fuel-in" style={{ marginTop: 10 }}>
-            <input
-              className="input"
-              inputMode="numeric"
-              value={q.fuelUnit === 'pct' ? q.pct : q.milesLeft}
-              placeholder={q.fuelUnit === 'pct' ? '40' : '120'}
-              onChange={(e) => setQ(q.fuelUnit === 'pct' ? { ...q, pct: e.target.value.replace(/\D/g, '') } : { ...q, milesLeft: e.target.value.replace(/\D/g, '') })}
-            />
-            <span className="muted">{q.fuelUnit === 'pct' ? `% of a ${rangeMiles} mi tank` : 'miles'}</span>
-          </div>
-          <div className="chips" style={{ marginTop: 10 }}>
-            {(q.fuelUnit === 'pct' ? [10, 25, 50, 75] : [30, 60, 100, 150]).map((v) => (
-              <button key={v} className="chip" onClick={() => setQ(q.fuelUnit === 'pct' ? { ...q, pct: String(v) } : { ...q, milesLeft: String(v) })}>
-                {q.fuelUnit === 'pct' ? `${v}%` : `${v} mi`}
-              </button>
-            ))}
-          </div>
-        </div>
+      {all.length > 1 && (
+        <Seg
+          small
+          value={q.sort}
+          options={[{ id: 'best', name: 'Best' }, { id: 'soon', name: 'Soonest' }, ...(q.kind === 'gas' ? [{ id: 'price', name: 'Cheapest' }] : [])]}
+          onChange={(sort) => setQ({ ...q, sort })}
+        />
       )}
-
-      <div className="fav-brands">
-        <span className="fb-title"><Icon name="heartOn" size={15} /> Favorite {label}</span>
-        <div className="chips">
-          {favs.map((f) => (
-            <button key={f} className="chip on fav-chip" onClick={onEditFavs}>
-              <Logo of={f} icon="heartOn" size={14} tile={20} /> {f}
-            </button>
-          ))}
-          <button className="chip" onClick={onEditFavs}>
-            <Icon name={favs.length ? 'settings' : 'plus'} size={13} /> {favs.length ? 'Edit' : 'Pick favorites'}
-          </button>
-        </div>
-        {!favs.length && <small>Favorites are picked over places that are only a little closer to your time.</small>}
-      </div>
-
-      <Filters q={q} setQ={setQ} all={all} shown={results} kind={q.kind} favs={favs} fromLabel={driving ? 'Ahead' : 'Into drive'} onAhead={onAhead} />
 
       {info && <div className="fuel-msg">{info}</div>}
       {error && <p className="error">{error}</p>}
-      {loading && <Loading>Finding {KINDS.find((k) => k.id === q.kind).name.toLowerCase()} along your route…</Loading>}
+      {loading && <Loading>{all.length ? `Found ${all.length} so far…` : `Finding ${names[q.kind]} along your route…`}</Loading>}
 
       {results.length > 0 && (
         <div className="list">
-          {results.map((p, i) => (
+          {results.slice(0, rows).map((p, i) => (
             <div key={p.id || i} className={`row${picked && picked.id === p.id ? ' picked' : ''}${p.fav ? ' is-fav' : ''}`}>
               <button className={`ri logo-ri k-${q.kind}`} onClick={() => onPick(p)} style={{ border: 0 }}>
                 <Logo of={p} icon={KINDS.find((k) => k.id === q.kind).icon} size={18} />
@@ -288,7 +245,7 @@ export default function StopsPanel({ q, setQ, rangeMiles, all = [], results, loa
                 <b>{title(p)}</b>
                 <small>{p.address}</small>
                 <span className="poi-meta">
-                  {i === 0 && <span className="tag acc">Best pick</span>}
+                  {i === 0 && q.sort === 'best' && <span className="tag acc">Best pick</span>}
                   {p.fav && <span className="tag fav"><Icon name="heartOn" size={11} /> Favorite</span>}
                   {p.price != null && <span className={`tag price${p.cheapest ? ' good' : ''}`}>${p.price.toFixed(2)}{p.cheapest ? ' · Cheapest' : ''}</span>}
                   {p.saves != null && p.saves >= 0.5 && <span className="tag good">Saves ${p.saves.toFixed(2)}</span>}
@@ -307,7 +264,9 @@ export default function StopsPanel({ q, setQ, rangeMiles, all = [], results, loa
           ))}
         </div>
       )}
-      {!loading && !error && results.length === 0 && q.searched && <p className="muted center small">{all.length ? 'Nothing matches those filters.' : 'Nothing found near that part of the route. Try another time.'}</p>}
+      {results.length > rows && <button className="btn ghost wide" onClick={() => setRows(rows + 60)}>Show {Math.min(60, results.length - rows)} more</button>}
+      {!loading && !error && results.length === 0 && q.searched && <p className="muted center small">{all.length ? 'Nothing matches those filters.' : `No ${names[q.kind]} on this stretch.`}</p>}
+      {!loading && canExtend && <button className="btn ghost wide" onClick={onExtend}>Look farther ahead</button>}
     </div>
   );
 }

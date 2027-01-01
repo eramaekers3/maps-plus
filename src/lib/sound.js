@@ -24,6 +24,12 @@ export function unlockSound() {
   try {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') ctx.resume();
+    // Safari only talks later if it was first asked to during a tap.
+    if ('speechSynthesis' in window) {
+      const hi = new SpeechSynthesisUtterance(' ');
+      hi.volume = 0;
+      speechSynthesis.speak(hi);
+    }
     // A silent blip finishes the unlock on iOS.
     const o = ctx.createOscillator();
     const g = ctx.createGain();
@@ -80,9 +86,9 @@ export function hush() {
 }
 
 /** Spoken prompt (pauses other audio on iPhone, so only when the person picks Voice). */
-export function speak(text) {
+export function speak(text, wait) {
   // The iPhone app turns your music down while it talks instead of stopping it.
-  if (isNative) return void tell('sound.speak', { text });
+  if (isNative) return void tell('sound.speak', wait ? { text, wait } : { text });
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
   speechSynthesis.speak(new SpeechSynthesisUtterance(text));

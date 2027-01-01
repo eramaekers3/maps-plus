@@ -19,9 +19,11 @@ const DEFAULT = {
     fuelType: 'REGULAR_UNLEADED', // for gas prices
     tankGallons: 14,
     favBrands: { gas: [], food: [], coffee: [] }, // favorite places, ranked first
-    mapLook: 'warm', // map colors: warm | classic | graphite | original
+    mapLook: 'clear', // map colors: clear | warm | classic | graphite | original
+    clearFirst: false, // switched over to the easier-to-see colors once
     // Turn alerts: voice | chime | off. In Safari a voice pauses your music, so chimes there.
     sound: isNative ? 'voice' : 'chime',
+    voice: 'heart', // who talks, in the iPhone app
     voiceFirst: false, // the iPhone app has switched over to the voice once
     banners: false, // turn banners on screen (needs notification permission)
   },
@@ -34,6 +36,7 @@ let state = (() => {
       const settings = { ...DEFAULT.settings, ...(s.settings || {}) };
       // Chimes used to be the default everywhere: move the iPhone app to the voice, once.
       if (isNative && !settings.voiceFirst) Object.assign(settings, { voiceFirst: true, sound: settings.sound === 'off' ? 'off' : 'voice' });
+      if (!settings.clearFirst) Object.assign(settings, { clearFirst: true, mapLook: 'clear' });
       return { ...DEFAULT, ...s, settings };
     }
   } catch {

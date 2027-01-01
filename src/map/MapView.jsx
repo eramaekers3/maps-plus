@@ -6,7 +6,12 @@ import { bounds } from '../lib/geo.js';
 import { createMotion } from './motion.js';
 import { invertOneHandZoom } from './gestures.js';
 import { iconSVG } from '../lib/icons.js';
+import { setupOffline } from './offline.js';
 
+setupOffline();
+
+// The route gets wider as the map zooms in, so it's easy to follow up close.
+const wide = (a, b, c) => ['interpolate', ['linear'], ['zoom'], 5, a, 14, b, 17.5, c];
 const TRAFFIC = ['match', ['get', 'mag'], 1, '#ffcc33', 2, '#ff9500', 3, '#ff3b30', 4, '#a1101a', '#ffcc33'];
 
 function routeData(routes, active) {
@@ -170,9 +175,9 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
       const round = { 'line-cap': 'round', 'line-join': 'round' };
       m.addLayer({ id: 'alt-casing', type: 'line', source: 'routes', filter: ['==', ['get', 'active'], 0], layout: round, paint: { 'line-color': dark ? '#0f1012' : '#5f6b7a', 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 6, 14, 12] } }, b);
       m.addLayer({ id: 'alt-line', type: 'line', source: 'routes', filter: ['==', ['get', 'active'], 0], layout: round, paint: { 'line-color': dark ? '#6d7686' : '#a9b6c8', 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 4, 14, 8] } }, b);
-      m.addLayer({ id: 'route-casing', type: 'line', source: 'routes', filter: ['==', ['get', 'active'], 1], layout: round, paint: { 'line-color': '#0a3d8c', 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 8, 14, 15] } }, b);
-      m.addLayer({ id: 'route-line', type: 'line', source: 'routes', filter: ['==', ['get', 'active'], 1], layout: round, paint: { 'line-color': accent, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 5, 14, 10] } }, b);
-      m.addLayer({ id: 'traffic-line', type: 'line', source: 'traffic', layout: round, paint: { 'line-color': TRAFFIC, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 5, 14, 10], 'line-opacity-transition': { duration: 400 } } }, b);
+      m.addLayer({ id: 'route-casing', type: 'line', source: 'routes', filter: ['==', ['get', 'active'], 1], layout: round, paint: { 'line-color': '#0a3d8c', 'line-width': wide(8, 16, 27) } }, b);
+      m.addLayer({ id: 'route-line', type: 'line', source: 'routes', filter: ['==', ['get', 'active'], 1], layout: round, paint: { 'line-color': accent, 'line-width': wide(5, 11, 20) } }, b);
+      m.addLayer({ id: 'traffic-line', type: 'line', source: 'traffic', layout: round, paint: { 'line-color': TRAFFIC, 'line-width': wide(5, 11, 20), 'line-opacity-transition': { duration: 400 } } }, b);
     }
     // A brand-new set of routes draws itself from start to end; switching between them just
     // updates. (Driving along one changes nothing here: the frame loop colors the part behind
@@ -203,7 +208,10 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
       tick();
     }
     m.setPaintProperty('route-line', 'line-color', accent);
-    m.setPaintProperty('route-casing', 'line-color', shade(accent, 0.55));
+    // A white edge at night, a dark one by day: the route stands out from gold highways too.
+    m.setPaintProperty('route-casing', 'line-color', dark ? '#ffffff' : shade(accent, 0.4));
+    // Shops and restaurants are clutter while driving.
+    for (const l of m.getStyle().layers) if (/^poi/.test(l.id)) m.setLayoutProperty(l.id, 'visibility', snap ? 'none' : 'visible');
     snapRef.current.frac = -1; // re-apply the driven-part coloring on the fresh layer
   }
 

@@ -749,3 +749,37 @@ body { overflow-x: clip; }
 .set-menu .icon:last-child { color: var(--dim); }
 
 .set-page .set-group:last-child { padding-bottom: 0; border-bottom: 0; }
+
+/* ---------- Car view: a mounted phone, read at arm's length ---------- */
+.car { position: absolute; inset: 0; z-index: 18; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px calc(env(safe-area-inset-bottom, 0px) + 10px); animation: fade 0.25s var(--ease-out) both; }
+.car-turn { pointer-events: none; align-self: stretch; max-width: 560px; border-radius: 28px; padding: 14px 18px 14px 12px; background: #0e1216; color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); animation: dropIn 0.35s var(--ease-out) both; transition: background 0.3s; }
+.car-turn.close { background: var(--acc-edge); }
+.car-now { display: flex; align-items: center; gap: 12px; }
+.car-now .icon { stroke-width: 2.6; flex: none; }
+.car-dist { font: var(--dw) 52px/1 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.car-msg { font-size: 25px; font-weight: 700; line-height: 1.15; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.car .tc-lanes { margin-top: 12px; gap: 6px; }
+.car .tc-lanes span { max-width: 58px; height: 46px; color: #fff; opacity: 0.4; }
+.car .tc-lanes .on { background: #fff; color: #0e1216; opacity: 1; }
+.car .tc-lanes svg { width: 30px; height: 30px; }
+.car-then { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-left: 8px; font-size: 18px; font-weight: 700; opacity: 0.85; }
+.car-then span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.car-bottom { display: flex; flex-direction: column; gap: 10px; max-width: 560px; }
+.car-bar { pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: space-around; gap: 2px 10px; width: 100%; border: 0; border-radius: 28px; padding: 13px 16px; background: #0e1216; color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.car-bar span { display: grid; justify-items: center; }
+.car-bar b { font: var(--dw) 29px/1.05 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.car-bar small { font-size: 15px; font-weight: 600; color: #b9c0c7; }
+.car-bar em { flex-basis: 100%; font-style: normal; font-size: 17px; font-weight: 700; margin-top: 4px; text-align: center; }
+.car-bar em.warn { color: #ffc14d; }
+.car-bar em.bad { color: #ff8a80; }
+.car-buttons { pointer-events: auto; display: flex; gap: 8px; animation: stepIn 0.2s var(--ease-out) both; }
+.car-buttons button { flex: 1; min-height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border: 0; border-radius: 22px; background: #0e1216; color: #fff; font-size: 16px; font-weight: 700; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3); }
+.drive-head .car-btn { margin-left: auto; white-space: nowrap; padding-inline: 14px; }
+.drive-head .car-btn + .end { margin-left: 0; }
+.drive-head .eta { min-width: 0; }
+
+/* Stop finder */
+.filter-sum { padding-top: 2px; }
+/* Messages sit below the turn while driving, never on it. */
+body:has(.turn-card, .car-turn) .toast { top: calc(env(safe-area-inset-top, 0px) + 210px); }
+.filters .fuel-in .input { width: 90px; flex: none; }

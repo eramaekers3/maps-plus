@@ -2,18 +2,19 @@
 // Dark mode recolors the same style the way Apple Maps does at night: deep gray land,
 // navy water, roads a little lighter than the land, soft light labels.
 
+import { keepStyle, keptJSON } from './offline.js';
+
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 let base = null;
 
 export async function loadStyle(dark, look = 'warm') {
   if (!base) {
-    const res = await fetch(STYLE_URL);
-    if (!res.ok) throw new Error('Map style unavailable');
-    base = await res.json();
+    base = await keepStyle(await keptJSON(STYLE_URL));
   }
   const s = JSON.parse(JSON.stringify(base));
   tidy(s);
   const pal = PALETTES[look] && PALETTES[look][dark ? 'dark' : 'light'];
+  if (look === 'clear') bolder(s);
   if (pal) paint(s, pal);
   else if (dark) recolor(s); // "Original": OpenFreeMap's colors (dimmed at night)
   return s;
@@ -23,6 +24,7 @@ export async function loadStyle(dark, look = 'warm') {
 // Each look is a full palette for light and dark. "warm" matches the app's own cream and
 // charcoal; "classic" is close to Apple Maps; "graphite" is gray so your route stands out.
 export const LOOKS = [
+  { id: 'clear', name: 'Clear' },
   { id: 'warm', name: 'Warm' },
   { id: 'classic', name: 'Classic' },
   { id: 'graphite', name: 'Graphite' },
@@ -30,6 +32,12 @@ export const LOOKS = [
 ];
 
 export const PALETTES = {
+  // Made for reading at a glance: roads stand well off the land, highways are gold, water is
+  // plainly blue and names are as dark (or bright) as they go.
+  clear: {
+    light: { land: '#e9ebe6', residential: '#e0e2de', park: '#b4dd9f', wood: '#a3d08f', ice: '#ffffff', sand: '#f0dfae', water: '#74bcf2', building: '#cdd0d4', special: '#e0dae6', minor: '#ffffff', major: '#ffffff', primary: '#ffe070', motorway: '#ffb52e', casing: '#a9aeb5', casingMajor: '#92989f', motorwayCasing: '#b36f08', path: '#c9cdca', rail: '#aeb2b7', boundary: '#7d838d', label: '#0f1216', halo: '#ffffff', roadLabel: '#1d2228', waterLabel: '#0d5288' },
+    dark: { land: '#1c2229', residential: '#232a32', park: '#1f4230', wood: '#1b3829', ice: '#3a434c', sand: '#3b3626', water: '#10476f', building: '#323b45', special: '#2c2f40', minor: '#667280', major: '#8793a1', primary: '#b3954a', motorway: '#d99f33', casing: '#0d1115', casingMajor: '#0d1115', motorwayCasing: '#3d2b0c', path: '#48525d', rail: '#57626e', boundary: '#929ca8', label: '#ffffff', halo: '#0d1115', roadLabel: '#f4f6f8', waterLabel: '#9bd0f7' },
+  },
   warm: {
     light: { land: '#f3eee6', residential: '#efe9df', park: '#dbe5cf', wood: '#d3dfc5', ice: '#f7f9fa', sand: '#f0e6d0', water: '#b9d3dc', building: '#e6dfd3', special: '#ece3d6', minor: '#ffffff', major: '#fffaf0', primary: '#fbe7b5', motorway: '#f6cf8a', casing: '#ddd3c4', casingMajor: '#d6c7ad', motorwayCasing: '#d9ae66', path: '#e4dacb', rail: '#cfc6b8', boundary: '#b9ab9a', label: '#4a443d', halo: '#f7f3ec', roadLabel: '#6b635a', waterLabel: '#5b8796' },
     dark: { land: '#1f1e1c', residential: '#232220', park: '#222a20', wood: '#21291f', ice: '#2a2a2a', sand: '#2a2721', water: '#1a272d', building: '#2b2a27', special: '#262420', minor: '#363430', major: '#3f3c37', primary: '#4f473b', motorway: '#6b5739', casing: '#191816', casingMajor: '#171614', motorwayCasing: '#2a2318', path: '#2f2d29', rail: '#3a3733', boundary: '#5c564e', label: '#d9d3c9', halo: '#1b1a18', roadLabel: '#a79f93', waterLabel: '#6f97a3' },
@@ -110,6 +118,28 @@ function paint(s, pal) {
     }
     return true;
   });
+}
+
+/** Multiplies the sizes in a style value, whichever way it's written. */
+function scale(v, k) {
+  if (typeof v === 'number') return Math.round(v * k * 100) / 100;
+  if (Array.isArray(v)) {
+    if (v[0] === 'interpolate') return v.map((x, i) => (i >= 4 && i % 2 === 0 ? scale(x, k) : x));
+    if (v[0] === 'step') return v.map((x, i) => (i >= 2 && i % 2 === 0 ? scale(x, k) : x));
+    return ['*', v, k];
+  }
+  if (v && Array.isArray(v.stops)) return { ...v, stops: v.stops.map(([z, x]) => [z, scale(x, k)]) };
+  return v;
+}
+
+// Bigger names and a little more road, for reading from a mount.
+function bolder(s) {
+  for (const l of s.layers) {
+    const named = l.type === 'symbol' && l.layout && l.layout['text-field'] && !/poi/.test(l.id);
+    if (named && l.layout['text-size'] != null) l.layout['text-size'] = scale(l.layout['text-size'], /highway-name/.test(l.id) ? 1.3 : 1.15);
+    if (named) l.paint = { ...(l.paint || {}), 'text-halo-width': 2, 'text-halo-blur': 0 };
+    if (l.type === 'line' && /motorway|trunk_primary|secondary_tertiary|minor|street|link/.test(l.id) && l.paint && l.paint['line-width'] != null) l.paint['line-width'] = scale(l.paint['line-width'], 1.15);
+  }
 }
 
 // Fewer clutter layers, closer to Apple's calm look.

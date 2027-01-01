@@ -8,7 +8,7 @@ import { toast } from '../components/toast.js';
 import { LOOKS, PALETTES } from '../map/mapStyle.js';
 import { BRANDS } from '../lib/brands.js';
 import { askBanners, banner } from '../lib/alerts.js';
-import { isNative } from '../lib/native.js';
+import { ask, isNative, tell } from '../lib/native.js';
 import { Icon, Logo } from '../components/ui.jsx';
 
 export function SettingsSheet({ onClose }) {
@@ -132,6 +132,7 @@ export function SettingsSheet({ onClose }) {
                 onChange={(v) => setSettings({ sound: v })}
               />
             </Field>
+            {isNative && settings.sound === 'voice' && <VoicePicker settings={settings} />}
             <Toggle
               title="Turn banners"
               sub="Each turn also pops up as a notification (before it and at the turn)"
@@ -162,6 +163,47 @@ export function SettingsSheet({ onClose }) {
       </div>
     </Sheet>
     </>
+  );
+}
+
+const VOICES = [
+  { id: 'heart', name: 'Heart', note: 'Warm' },
+  { id: 'bella', name: 'Bella', note: 'Lively' },
+  { id: 'michael', name: 'Michael', note: 'Calm' },
+  { id: 'puck', name: 'Puck', note: 'Upbeat' },
+  { id: 'emma', name: 'Emma', note: 'British' },
+];
+
+/** Who gives the directions. Tapping one says a line, and explains it if you couldn't hear it. */
+function VoicePicker({ settings }) {
+  const [busy, setBusy] = useState(null);
+  const [note, setNote] = useState('');
+  const hear = async (v) => {
+    setSettings({ voice: v.id });
+    setBusy(v.id);
+    setNote('');
+    try {
+      await tell('sound.voice', { name: v.id });
+      const r = await ask('sound.test', { text: `Hi, I'm ${v.name}! In half a mile, turn right on Pagosa Street.` });
+      if (r.volume < 0.05) setNote('Your iPhone’s volume is all the way down. Turn it up and tap again.');
+      else if (r.how === 'chime') setNote('The voice couldn’t play. Close maps+ and open it again.');
+      else if (r.how === 'natural') setNote(`Playing on ${r.output || 'this iPhone'}.`);
+      else if (r.how !== 'replaced') setNote('That was the backup voice. Tap again in a moment for the real one.');
+    } catch {
+      setNote('Update maps+ in TestFlight to get these voices.');
+    }
+    setBusy(null);
+  };
+  return (
+    <Field label="Voice" hint={note || 'Tap one to hear it. They work without signal.'}>
+      <div className="chips">
+        {VOICES.map((v) => (
+          <button key={v.id} type="button" className={`chip${(settings.voice || 'heart') === v.id ? ' on' : ''}`} onClick={() => hear(v)}>
+            {busy === v.id ? 'Getting ready…' : `${v.name} · ${v.note}`}
+          </button>
+        ))}
+      </div>
+    </Field>
   );
 }
 
@@ -248,7 +290,7 @@ export function LookSheet({ onClose, dark, accent }) {
   const settings = useStore((s) => s.settings);
   return (
     <Sheet title="Map style" onClose={onClose}>
-      <LookPicker value={settings.mapLook || 'warm'} onChange={(v) => setSettings({ mapLook: v })} dark={dark} accent={accent} />
+      <LookPicker value={settings.mapLook || 'clear'} onChange={(v) => setSettings({ mapLook: v })} dark={dark} accent={accent} />
       <p className="muted small" style={{ margin: 0 }}>Each style has a light and a dark version that follows your Look setting.</p>
     </Sheet>
   );
@@ -268,7 +310,7 @@ export function FavPicker({ kind, seen = [], onClose }) {
   const toggle = (b) => setSettings({ favBrands: { ...all, [kind]: on(b) ? mine.filter((m) => lower(m) !== lower(b)) : [...mine, b] } });
   return (
     <Sheet title={`Favorite ${KIND_NAMES[kind].toLowerCase()}`} onClose={onClose} actions={(close) => <button className="btn primary" onClick={close}>Done</button>}>
-      <p className="muted small" style={{ margin: 0 }}>Tap to pick. Favorites are recommended over places that are only a bit closer to your time.</p>
+      <p className="muted small" style={{ margin: 0 }}>Tap to pick. Favorites come first, even when something else is less of a detour.</p>
       <div className="brand-grid">
         {list.map((b) => (
           <button key={b} className={`brand${on(b) ? ' on' : ''}`} onClick={() => toggle(b)}>

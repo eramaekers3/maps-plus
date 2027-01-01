@@ -11,7 +11,7 @@ import { KINDS } from './StopsPanel.jsx';
 // gets close (about a mile out). Swipe up to fold it back to the pill, tap the pill to see the
 // whole card, pull down for every turn left on the trip.
 /** The lanes at the turn, with yours lit up. */
-function Lanes({ lanes }) {
+export function Lanes({ lanes }) {
   return (
     <div className="tc-lanes" role="img" aria-label="Which lane to be in">
       {lanes.map((l, i) => (
@@ -26,7 +26,7 @@ function Lanes({ lanes }) {
     </div>
   );
 }
-const LANES = 1000; // meters: show the lanes from here
+export const LANES = 1000; // meters: show the lanes from here
 
 const SOON = 1600; // meters: grow the card from here
 const MUST = 400; // meters: always show the full card this close to a turn
@@ -153,7 +153,7 @@ export function Suggestion({ s, onAccept, onDismiss }) {
   );
 }
 
-export default function DrivePanel({ remaining, meters, dest, ahead, checking, lastCheck, sound, onSound, banners, onBanners, onEnd, onQuick, onStops, onApple }) {
+export default function DrivePanel({ remaining, meters, stops = [], ahead, checking, lastCheck, sound, onSound, banners, onBanners, onEnd, onCar, onRemove, onQuick, onStops, onApple }) {
   const eta = Date.now() + remaining * 1000;
   return (
     <div className="panel">
@@ -164,6 +164,7 @@ export default function DrivePanel({ remaining, meters, dest, ahead, checking, l
             {dur(remaining)} · {miles(meters)}
           </small>
         </div>
+        <button className="btn car-btn" onClick={onCar}><Icon name="car" size={20} />Car view</button>
         <button className="btn end" onClick={onEnd}>End</button>
       </div>
       {ahead && (
@@ -186,13 +187,21 @@ export default function DrivePanel({ remaining, meters, dest, ahead, checking, l
         </button>
       </div>
       <div className="list">
-        <div className="row">
-          <span className="ri acc"><Icon name="flag" size={18} /></span>
-          <span className="rt">
-            <b>{dest ? dest.name : 'Destination'}</b>
-            <small>{lastCheck ? `Traffic and weather checked ${clock(lastCheck)}` : 'Watching traffic and weather ahead'}</small>
-          </span>
-        </div>
+        {stops.map((s, i) => {
+          const end = i === stops.length - 1;
+          return (
+            <div className="row" key={s.key}>
+              <span className={`ri${end ? ' acc' : ''}`}>{end ? <Icon name="flag" size={18} /> : <b>{i + 1}</b>}</span>
+              <span className="rt">
+                <b>{s.name}</b>
+                <small>{s.at ? `${clock(s.at)} · ${miles(s.meters)}` : ''}{end && (lastCheck ? ` · traffic checked ${clock(lastCheck)}` : '')}</small>
+              </span>
+              {!end && (
+                <button className="btn ghost small" onClick={() => onRemove(s)} aria-label={`Remove ${s.name}`}>Remove</button>
+              )}
+            </div>
+          );
+        })}
         <button className="row" onClick={onSound}>
           <span className="ri"><Icon name={sound === 'off' ? 'mute' : 'volume'} size={18} /></span>
           <span className="rt">

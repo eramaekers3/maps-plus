@@ -43,7 +43,7 @@ export default function CustomizePage() {
 
       <section className="set-group">
         <h3>Map style</h3>
-        <LookPicker value={settings.mapLook || 'warm'} onChange={(v) => setSettings({ mapLook: v })} dark={document.documentElement.dataset.theme === 'dark'} accent={mainColor(t)} />
+        <LookPicker value={settings.mapLook || 'clear'} onChange={(v) => setSettings({ mapLook: v })} dark={document.documentElement.dataset.theme === 'dark'} accent={mainColor(t)} />
       </section>
 
       <FontPick sample="Lincoln" />
