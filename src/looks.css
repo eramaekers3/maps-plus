@@ -249,3 +249,6 @@
 .car .speed-sign { position: static; width: 74px; margin-left: 4px; }
 .car .speed-sign small { font-size: 12px; }
 .car .speed-sign b { font-size: 36px; }
+.drive-head .eta b, [data-skin] .drive-head .eta b { white-space: nowrap; font-size: min(calc(30px * var(--ds)), 30px); }
+.drive-head { gap: 9px; }
+.drive-head .car-btn, .drive-head .end { padding-inline: 13px; }

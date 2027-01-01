@@ -751,7 +751,7 @@ body { overflow-x: clip; }
 .set-page .set-group:last-child { padding-bottom: 0; border-bottom: 0; }
 
 /* ---------- Car view: a mounted phone, read at arm's length ---------- */
-.car { position: absolute; inset: 0; z-index: 18; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px calc(env(safe-area-inset-bottom, 0px) + 10px); animation: fade 0.25s var(--ease-out) both; }
+.car { position: absolute; inset: 0; z-index: 18; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px calc(env(safe-area-inset-bottom, 0px) + 10px); }
 .car-turn { pointer-events: none; align-self: stretch; max-width: 560px; border-radius: 28px; padding: 14px 18px 14px 12px; background: #0e1216; color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); animation: dropIn 0.35s var(--ease-out) both; transition: background 0.3s; }
 .car-turn.close { background: var(--acc-edge); }
 .car-now { display: flex; align-items: center; gap: 12px; }
