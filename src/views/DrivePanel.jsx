@@ -134,6 +134,17 @@ export function TurnCard({ upcoming: given, liveShift }) {
   );
 }
 
+/** The posted limit, drawn like the sign. */
+export function SpeedSign({ mph }) {
+  if (!mph) return null;
+  return (
+    <div className="speed-sign" role="img" aria-label={`Speed limit ${mph}`}>
+      <small>SPEED<br />LIMIT</small>
+      <b>{mph}</b>
+    </div>
+  );
+}
+
 export function Suggestion({ s, onAccept, onDismiss }) {
   if (!s) return null;
   return (

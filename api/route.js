@@ -53,7 +53,9 @@ export default async function handler(req, res) {
     // Which lane to be in, for the turns (a second sectionType, which can repeat too).
     if (!b.summaryOnly) qs.append('sectionType', 'lanes');
     // avoid can repeat, so it rides in the path's query string.
-    const data = await tt(url + (qs.toString() ? `?${qs}` : ''), params);
+    const ask = (extra) => tt(`${url}?${qs}${extra}`, params);
+    // Speed limits are a bonus: never lose the directions over them.
+    const data = b.summaryOnly ? await ask('') : await ask('&sectionType=speedLimit').catch((e) => (e.status === 400 ? ask('') : Promise.reject(e)));
 
     const routes = (data.routes || []).map((r) => {
       const s = r.summary || {};
@@ -74,6 +76,9 @@ export default async function handler(req, res) {
           speed: x.effectiveSpeedInKmh || null,
           text: (x.tec && x.tec.causes && x.tec.causes[0] && x.tec.causes[0].mainCauseCode) || null,
         }));
+      const limits = (r.sections || [])
+        .filter((x) => x.sectionType === 'SPEED_LIMIT' && x.maxSpeedLimitInKmh > 0)
+        .map((x) => ({ from: x.startPointIndex, to: x.endPointIndex, mph: Math.round(x.maxSpeedLimitInKmh / 1.609344 / 5) * 5 }));
       const steps = ((r.guidance && r.guidance.instructions) || []).map((i) => ({
         offset: i.routeOffsetInMeters,
         time: i.travelTimeInSeconds,
@@ -100,6 +105,7 @@ export default async function handler(req, res) {
         points: pts,
         legs,
         traffic,
+        limits,
         steps,
       };
       if (!b.summaryOnly) addLanes(route, r.sections || []);

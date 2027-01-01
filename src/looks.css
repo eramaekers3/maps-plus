@@ -229,3 +229,23 @@
 [data-skin] .look.on .look-prev { border-color: var(--ink); box-shadow: none; }
 [data-skin] .look.on span { color: var(--ink); }
 [data-skin] .sheet .list { background: var(--raised); border-color: transparent; }
+
+/* ---------- Dark frosted glass ----------
+   Over the map, panels let its colors through, blurred. Dark enough to read in the sun. */
+[data-theme='dark'] { --glass: rgba(16, 21, 26, 0.56); }
+[data-skin][data-theme='dark'] { --glass: rgba(16, 21, 26, 0.56); --edge: rgba(255, 255, 255, 0.15); }
+[data-theme='dark'] .glass { -webkit-backdrop-filter: blur(26px) saturate(1.5); backdrop-filter: blur(26px) saturate(1.5); }
+[data-skin][data-theme='dark'] .card-sheet { --muted: #cfd4d8; }
+[data-skin][data-theme='dark'] .turn-card { --muted: #cfd4d8; }
+[data-skin][data-theme='dark'] .card-sheet::before { opacity: calc(var(--haze) * 0.35); }
+.car-turn, .car-bar, .car-buttons button { background: rgba(12, 16, 20, 0.6); border: 1px solid rgba(255, 255, 255, 0.14); -webkit-backdrop-filter: blur(26px) saturate(1.5); backdrop-filter: blur(26px) saturate(1.5); }
+.car-turn.close { background: color-mix(in srgb, var(--acc-edge) 80%, transparent); }
+.car-bar small { color: #d5dade; }
+
+/* The speed limit, like the sign. */
+.speed-sign { position: absolute; z-index: 13; left: 14px; bottom: calc(var(--gap) + var(--sheet-h, 200px) + 14px); width: 58px; padding: 5px 0 4px; border-radius: 10px; background: #fff; color: #111; text-align: center; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px #111, 0 6px 18px rgba(0, 0, 0, 0.35); pointer-events: none; animation: fade 0.25s var(--ease-out) both; }
+.speed-sign small { display: block; margin-top: 3px; font: 800 9.5px/1.05 var(--body); letter-spacing: 0.02em; }
+.speed-sign b { display: block; font: 800 27px/1.05 var(--body); letter-spacing: -0.03em; }
+.car .speed-sign { position: static; width: 74px; margin-left: 4px; }
+.car .speed-sign small { font-size: 12px; }
+.car .speed-sign b { font-size: 36px; }
