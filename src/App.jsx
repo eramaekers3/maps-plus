@@ -497,7 +497,7 @@ export default function App() {
     unlockSound(); // this tap is what lets chimes play later
     // Said right away, so you know the voice is working before you pull out.
     const to = planRef.current.stops[planRef.current.stops.length - 1];
-    if (settings.sound === 'voice') speak(`Okay, let's go! Directions to ${to.name}.`, 5);
+    if (settings.sound === 'voice') speak(`Okay, let's go! Directions to ${to.name}.`, 10);
   };
   const endDrive = () => {
     setDriving(false);
