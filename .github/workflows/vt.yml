@@ -1,0 +1,15 @@
+name: Voice test
+on: { push: { branches: [voice-test] } }
+permissions: { contents: read }
+jobs:
+  voice:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cd ios && bash ci/get-voice.sh && cd ../.vt
+          curl -fsSL https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.0/sherpa-onnx-v1.13.0-osx-universal2-shared.tar.bz2 | tar xj; D=$(ls -d sherpa-onnx-v1.13.0-osx*)
+          swiftc -O -import-objc-header ../ios/App/Engine.h -I $D/include -L $D/lib -lsherpa-onnx-c-api -Xlinker -rpath -Xlinker $PWD/$D/lib ../ios/App/NaturalVoice.swift main.swift -o vt
+          ln -s ../ios/Vendor/Voice Voice
+          ./vt
