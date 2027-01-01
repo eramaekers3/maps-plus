@@ -290,8 +290,8 @@ export function LookSheet({ onClose, dark, accent }) {
   const settings = useStore((s) => s.settings);
   return (
     <Sheet title="Map style" onClose={onClose}>
-      <LookPicker value={settings.mapLook || 'clear'} onChange={(v) => setSettings({ mapLook: v })} dark={dark} accent={accent} />
-      <p className="muted small" style={{ margin: 0 }}>Each style has a light and a dark version that follows your Look setting.</p>
+      <LookPicker value={settings.mapLook || 'night'} onChange={(v) => setSettings({ mapLook: v })} dark={dark} accent={accent} />
+      <p className="muted small" style={{ margin: 0 }}>Night stays dark all day. The others follow your Look setting.</p>
     </Sheet>
   );
 }

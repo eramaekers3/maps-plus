@@ -31,7 +31,8 @@ function trafficData(route) {
   };
 }
 
-const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, routes = [], active = 0, onPickRoute, markers = [], user, follow = false, followInset = 200, followZoom = 16, followBearing, snap = null, onLongPress, onTap, onMove, onDragStart, children }, ref) {
+const MapView = forwardRef(function MapView({ dark: darkPage, look = 'night', accent, routes = [], active = 0, onPickRoute, markers = [], user, follow = false, followInset = 200, followZoom = 16, followBearing, snap = null, onLongPress, onTap, onMove, onDragStart, children }, ref) {
+  const dark = darkPage || look === 'night'; // the map's own colors, not the page's
   const el = useRef(null);
   const map = useRef(null);
   const [styleTick, setStyleTick] = useState(0);
@@ -166,7 +167,7 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
       /* style still loading */
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [styleTick, routes, active, accent, dark, snap]);
+  }, [styleTick, routes, active, accent, dark, look, snap]);
   function drawRoutes(m) {
     if (!m.getSource('routes')) {
       m.addSource('routes', { type: 'geojson', data: routeData([], 0), lineMetrics: true });
@@ -209,8 +210,8 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
       tick();
     }
     m.setPaintProperty('route-line', 'line-color', accent);
-    // A white edge at night, a dark one by day: the route stands out from gold highways too.
-    m.setPaintProperty('route-casing', 'line-color', dark ? '#ffffff' : shade(accent, 0.4));
+    // An edge that sets the route off from gold highways.
+    m.setPaintProperty('route-casing', 'line-color', look === 'night' ? shade(accent, 0.45) : dark ? '#ffffff' : shade(accent, 0.4));
     // Shops and restaurants are clutter while driving.
     for (const l of m.getStyle().layers) if (/^poi/.test(l.id)) m.setLayoutProperty(l.id, 'visibility', snap ? 'none' : 'visible');
     snapRef.current.frac = -1; // re-apply the driven-part coloring on the fresh layer
@@ -411,7 +412,7 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
   }, [user]);
 
   return (
-    <div className="map-wrap">
+    <div className={`map-wrap${dark ? ' night' : ''}`}>
       <div ref={el} className="map" />
       {failed && <div className="map-failed">The map couldn&apos;t load. Check your connection.</div>}
       {children}
