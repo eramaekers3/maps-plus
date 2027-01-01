@@ -788,3 +788,5 @@ body:has(.turn-card, .car-turn) .toast { top: calc(env(safe-area-inset-top, 0px)
 .map-wrap.night .pin-label:not(.price) { color: #fff; text-shadow: 0 0 3px #1f2d3d, 0 0 3px #1f2d3d, 0 0 3px #1f2d3d; }
 .map-wrap.night .maplibregl-ctrl-attrib, .map-wrap.night .maplibregl-ctrl-attrib a { color: #b9bcc4 !important; }
 .map-wrap.night .maplibregl-ctrl-attrib { background: rgba(31, 45, 61, 0.7) !important; }
+
+.rr .adds { display: block; color: var(--acc-text); font-weight: 700; white-space: nowrap; }

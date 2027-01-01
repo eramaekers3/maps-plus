@@ -11,7 +11,7 @@ import DrivePanel, { TurnCard, Suggestion, SpeedSign } from './views/DrivePanel.
 import { SettingsSheet, SaveTripSheet, LookSheet, FavPicker } from './views/Sheets.jsx';
 import { useApplyTheme, useThemePrefs, mainColor } from './lib/theme.js';
 import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip, setSettings } from './store.js';
-import { getRoutes, search } from './lib/api.js';
+import { getRoutes, search, along } from './lib/api.js';
 import { findAlong, pricesAlong, piece } from './lib/finder.js';
 import { rankStops, SORTS } from './lib/stops.js';
 import { saveAhead } from './map/offline.js';
@@ -52,6 +52,8 @@ export default function App() {
   const [pos, setPos] = useState(null);
   const posRef = useRef(null);
   const [driving, setDriving] = useState(false);
+  const drivingRef = useRef(false);
+  drivingRef.current = driving;
   const centered = useRef(false);
   useEffect(() => {
     if (!navigator.geolocation) return;
@@ -101,8 +103,18 @@ export default function App() {
     setSearching(true);
     const t = setTimeout(() => {
       const c = posRef.current || (mapRef.current && mapRef.current.center());
-      search(q, c)
-        .then((r) => !gone && (setResults(r), setSearchErr('')))
+      // Adding a stop: what's on your way comes first, with the minutes it adds, then everywhere else.
+      const r = searchFor && searchFor.add ? routesRef.current[activeRef.current] : null;
+      const from = r && drivingRef.current ? alongRef.current.along : 0;
+      const onWay = r ? along(piece(r, from, Math.min(r.meters, from + 200000)), 'brand', 1800, q).catch(() => []) : Promise.resolve([]);
+      Promise.all([search(q, c), onWay])
+        .then(([all, way]) => {
+          if (gone) return;
+          const first = way.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()) || `${p.brand || ''} ${p.category || ''}`.toLowerCase().includes(q.toLowerCase())).slice(0, 8);
+          const has = new Set(first.map((p) => p.id));
+          setResults([...first, ...all.filter((p) => !has.has(p.id))]);
+          setSearchErr('');
+        })
         .catch((e) => !gone && setSearchErr(e.message))
         .finally(() => !gone && setSearching(false));
     }, 260);
@@ -110,6 +122,7 @@ export default function App() {
       gone = true;
       clearTimeout(t);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, panel]);
 
   const [searchFocus, setSearchFocus] = useState(true);
@@ -123,9 +136,9 @@ export default function App() {
   };
   const closeSearch = (to = 'half') => {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    setPanel(searchFor && !searchFor.fav && planRef.current ? 'plan' : 'home');
+    setPanel(drivingRef.current ? 'drive' : searchFor && !searchFor.fav && planRef.current ? 'plan' : 'home');
     setSearchFor(null);
-    setDetent(to);
+    setDetent(drivingRef.current ? 'peek' : to);
   };
   // Swipe the card up from home to open search; swipe it down to close search.
   const changeDetent = (d) => {
@@ -174,8 +187,43 @@ export default function App() {
     setPanel('plan');
     setDetent('half');
   };
-  const insertBeforeEnd = (p) => {
-    setPlan((cur) => ({ ...cur, stops: [...cur.stops.slice(0, -1), { ...p, key: kk() }, cur.stops[cur.stops.length - 1]] }));
+  // Adds a place where it belongs: on the leg that passes it, or where it adds the least distance.
+  const addStop = (p) => {
+    const { stops } = planRef.current;
+    const r = routesRef.current[activeRef.current];
+    const at = [p.lon, p.lat];
+    let slot = 0;
+    if (r && r.legs.length === stops.length - 1) {
+      let near = Infinity;
+      let idx = 0;
+      for (let i = drivingRef.current ? progRef.current : 0; i < r.points.length; i++) {
+        const d = dist(r.points[i], at);
+        if (d < near) {
+          near = d;
+          idx = i;
+        }
+      }
+      if (near < 15000) slot = Math.max(0, r.legs.findIndex((l) => idx <= l.end)) + 1;
+    }
+    if (!slot) {
+      const spot = (s) => (s.me ? posRef.current && [posRef.current.lon, posRef.current.lat] : [s.lon, s.lat]);
+      let least = Infinity;
+      for (let i = 1; i < stops.length; i++) {
+        const a = spot(stops[i - 1]);
+        const b = spot(stops[i]);
+        const extra = a && b ? dist(a, at) + dist(at, b) - dist(a, b) : 1e12 - i;
+        if (extra < least) {
+          least = extra;
+          slot = i;
+        }
+      }
+    }
+    const key = kk();
+    const name = p.brand && !p.name.includes(p.brand) ? `${p.brand} ${p.name}` : p.name;
+    setPlan((cur) => ({ ...cur, stops: [...cur.stops.slice(0, slot), { name, address: p.address, lat: p.lat, lon: p.lon, key }, ...cur.stops.slice(slot)] }));
+    toast(`Added ${name}`, { action: { label: 'Undo', run: () => planRef.current && setPlan((cur) => ({ ...cur, stops: cur.stops.filter((s) => s.key !== key) })) } });
+    setPanel(drivingRef.current ? 'drive' : 'plan');
+    setDetent(drivingRef.current ? 'peek' : 'half');
   };
 
   const avoid = [settings.avoidTolls && 'tollRoads', settings.avoidHighways && 'motorways', settings.avoidFerries && 'ferries'].filter(Boolean);
@@ -237,6 +285,7 @@ export default function App() {
           setRouteErr(e.message);
           // No signal mid-drive: keep the directions you have and try again in a bit.
           if (driving && routesRef.current.length) {
+            if (!/reach maps/.test(e.message)) toast(e.message);
             clearTimeout(retry.current);
             retry.current = setTimeout(() => setRerouteTick((x) => x + 1), 15000);
           } else setRoutes([]);
@@ -806,9 +855,8 @@ export default function App() {
       return;
     }
     if (f && f.add) {
-      insertBeforeEnd(p);
-      setPanel('plan');
-      setDetent('half');
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      addStop(p);
       return;
     }
     showPlace(p);
@@ -970,7 +1018,7 @@ export default function App() {
         pos={pos}
         onPick={pick}
         autoFocus={searchFocus}
-        recents={recents}
+        recents={searchFor && searchFor.add ? [...places, ...recents.filter((x) => !places.some((y) => y.name === x.name))] : recents}
         onCancel={() => closeSearch('half')}
         extra={
           searchFor && searchFor.slot != null && !plan.stops.some((s) => s.me) ? (
@@ -1000,15 +1048,11 @@ export default function App() {
         saved={!!savedPlace}
         canAddStop={!!plan && plan.stops.length >= 2}
         onDirections={() => startDirections(place)}
-        onAddStop={() => {
-          insertBeforeEnd(place);
-          setPanel('plan');
-          setDetent('half');
-        }}
+        onAddStop={() => addStop(place)}
         onSave={toggleSave}
         onClose={() => {
-          setPanel(plan ? 'plan' : 'home');
-          setDetent('half');
+          setPanel(driving ? 'drive' : plan ? 'plan' : 'home');
+          setDetent(driving ? 'peek' : 'half');
         }}
       />
     );
@@ -1073,6 +1117,7 @@ export default function App() {
         }}
         onPick={pickPoi}
         onAdd={addPoi}
+        onSearch={() => openSearch({ add: true })}
         onClose={() => {
           setPois([]);
           setPicked(null);
@@ -1091,6 +1136,7 @@ export default function App() {
           return { ...x, meters: Math.max(0, r.cum[end] - here.along), at: Date.now() + Math.max(0, r.times[end] - here.time) * 1000 };
         })}
         onRemove={removeStop}
+        onAdd={() => openSearch({ add: true })}
         onCar={() => {
           setCar(true);
           setCarButtons(true);

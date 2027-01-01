@@ -176,7 +176,7 @@ export function SearchPanel({ title, query, setQuery, results, loading, error, p
                 <b>{r.name}</b>
                 <small>{[r.category, r.address].filter(Boolean).join(' · ')}</small>
               </span>
-              <span className="rr">{away(r, pos)}</span>
+              <span className="rr">{away(r, pos)}{r.detour != null && <small className="adds">{r.detour < 60 ? 'On your way' : `+${Math.round(r.detour / 60)} min`}</small>}</span>
             </button>
           ))}
         </div>

@@ -164,7 +164,7 @@ export function Suggestion({ s, onAccept, onDismiss }) {
   );
 }
 
-export default function DrivePanel({ remaining, meters, stops = [], ahead, checking, lastCheck, sound, onSound, banners, onBanners, onEnd, onCar, onRemove, onQuick, onStops, onApple }) {
+export default function DrivePanel({ remaining, meters, stops = [], ahead, checking, lastCheck, sound, onSound, banners, onBanners, onEnd, onCar, onAdd, onRemove, onQuick, onStops, onApple }) {
   const eta = Date.now() + remaining * 1000;
   return (
     <div className="panel">
@@ -213,6 +213,10 @@ export default function DrivePanel({ remaining, meters, stops = [], ahead, check
             </div>
           );
         })}
+        <button className="row" onClick={onAdd}>
+          <span className="ri"><Icon name="plus" size={18} /></span>
+          <span className="rt"><b>Add a stop</b><small>Any place, address or town</small></span>
+        </button>
         <button className="row" onClick={onSound}>
           <span className="ri"><Icon name={sound === 'off' ? 'mute' : 'volume'} size={18} /></span>
           <span className="rt">

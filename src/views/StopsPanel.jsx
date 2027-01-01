@@ -190,7 +190,7 @@ function FuelLeft({ q, setQ, rangeMiles }) {
   );
 }
 
-export default function StopsPanel({ q, setQ, rangeMiles, all = [], results, loading, error, info, picked, onPick, onAdd, onGo, onClose, canExtend, onExtend, favs = [], onFav, onUnfav, onEditFavs, driving }) {
+export default function StopsPanel({ q, setQ, rangeMiles, all = [], results, loading, error, info, picked, onPick, onAdd, onSearch, onGo, onClose, canExtend, onExtend, favs = [], onFav, onUnfav, onEditFavs, driving }) {
   const [rows, setRows] = useState(SHOW);
   const favToggle = (p) => (p.fav ? onUnfav(favs.find((f) => `${p.brand || ''} ${p.name}`.toLowerCase().includes(f.toLowerCase()))) : onFav(brandOf(p, q.kind)));
   const names = { gas: 'gas', food: 'fast food', coffee: 'coffee' };
@@ -207,6 +207,8 @@ export default function StopsPanel({ q, setQ, rangeMiles, all = [], results, loa
           <Icon name="x" size={18} />
         </button>
       </div>
+
+      <button className="btn ghost wide" onClick={onSearch}><Icon name="search" size={18} /> Search for any place</button>
 
       {picked && <PoiCard p={picked} kind={q.kind} isFav={!!picked.fav} driving={driving} onAdd={onAdd} onGo={onGo} onFav={favToggle} onClose={() => onPick(null)} />}
 
