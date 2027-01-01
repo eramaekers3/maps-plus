@@ -2,11 +2,11 @@
 // Tap the map for a few big buttons; they go away by themselves.
 import { useEffect, useState } from 'react';
 import { Icon, maneuverIcon } from '../components/ui.jsx';
-import { Lanes, LANES } from './DrivePanel.jsx';
+import { Lanes, LANES, SpeedSign } from './DrivePanel.jsx';
 import { clock, dur, miles } from '../lib/format.js';
 import { action, countTo } from '../lib/alerts.js';
 
-export default function CarView({ upcoming: given, liveShift, remaining, meters, ahead, nextStop, muted, canMute, buttons, onButtons, onMute, onExit, onStops }) {
+export default function CarView({ upcoming: given, liveShift, remaining, meters, limit, ahead, nextStop, muted, canMute, buttons, onButtons, onMute, onExit, onStops }) {
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((x) => x + 1), 250);
@@ -47,6 +47,7 @@ export default function CarView({ upcoming: given, liveShift, remaining, meters,
         </div>
       )}
       <div className="car-bottom">
+        <SpeedSign mph={limit} />
         {buttons && (
           <div className="car-buttons">
             <button onClick={onExit}><Icon name="x" size={26} />Exit car view</button>

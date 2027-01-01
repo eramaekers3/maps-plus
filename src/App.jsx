@@ -7,7 +7,7 @@ import { HomePanel, SearchPanel, PlacePanel } from './views/HomePanel.jsx';
 import PlanPanel from './views/PlanPanel.jsx';
 import CarView from './views/CarView.jsx';
 import StopsPanel, { KINDS, filterStops, reachOf } from './views/StopsPanel.jsx';
-import DrivePanel, { TurnCard, Suggestion } from './views/DrivePanel.jsx';
+import DrivePanel, { TurnCard, Suggestion, SpeedSign } from './views/DrivePanel.jsx';
 import { SettingsSheet, SaveTripSheet, LookSheet, FavPicker } from './views/Sheets.jsx';
 import { useApplyTheme, useThemePrefs, mainColor } from './lib/theme.js';
 import { useStore, useAuth, addRecent, clearRecents, savePlace, deletePlace, saveTrip, deleteTrip, setSettings } from './store.js';
@@ -41,11 +41,11 @@ function useDark() {
 }
 
 export default function App() {
-  useApplyTheme();
-  useAuth();
   const theme = useThemePrefs();
   const dark = useDark();
   const { places, trips, recents, settings, user } = useStore();
+  useApplyTheme((settings.mapLook || 'night') === 'night'); // the night map gets dark glass over it
+  useAuth();
   const mapRef = useRef(null);
 
   /* ---------- Where you are ---------- */
@@ -944,6 +944,7 @@ export default function App() {
     if (d >= 1500) return base;
     return base + (17 - base) * (1 - d / 1500);
   })();
+  const limit = driving && r && r.limits ? (r.limits.find((x) => idx >= x.from && idx < x.to) || {}).mph : null;
   const remaining = r ? Math.max(0, r.times[r.points.length - 1] - here.time) : 0;
   const remainingM = r ? Math.max(0, r.meters - here.along) : 0;
   // Which way the road goes here (used to point the camera before your heading is known).
@@ -1187,6 +1188,7 @@ export default function App() {
           }}
           remaining={remaining}
           meters={remainingM}
+          limit={limit}
           ahead={ahead}
           nextStop={plan.stops.length > 2 && r && r.legs[0] ? { name: plan.stops[1].name, in: dur(r.times[r.legs[0].end] - here.time) } : null}
           muted={muted}
@@ -1262,6 +1264,7 @@ export default function App() {
         </div>
       </div>}
 
+      {driving && !inCar && panel === 'drive' && detent !== 'full' && !suggestion && <SpeedSign mph={limit} />}
       {driving && <Suggestion s={suggestion} onAccept={acceptSuggestion} onDismiss={() => ((dismissed.current = suggestion ? Math.max(0, suggestion.saves) : 0), setSuggestion(null))} />}
 
       {!inCar && <CardSheet detent={detent} onDetent={changeDetent} onHeight={setSheetH} peek={driving ? (ahead ? 222 : 166) : panel === 'home' ? 150 : 170}>

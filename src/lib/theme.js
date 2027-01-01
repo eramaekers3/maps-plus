@@ -89,12 +89,13 @@ export function useSkin() {
   return lookById(look).id === 'classic' ? null : lookById(look).id;
 }
 
-export function useApplyTheme() {
+/** `night`: the map is always dark, so "Match phone" goes dark with it. */
+export function useApplyTheme(night = false) {
   const t = useThemePrefs();
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
-      const dark = t.mode === 'dark' || (t.mode === 'auto' && mq.matches);
+      const dark = t.mode === 'dark' || (t.mode === 'auto' && (night || mq.matches));
       const root = document.documentElement;
       root.dataset.theme = dark ? 'dark' : 'light';
       const accent = /^#[0-9a-f]{6}$/i.test(t.accent) ? t.accent : DEFAULT.accent;
@@ -116,7 +117,7 @@ export function useApplyTheme() {
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [t]);
+  }, [t, night]);
   // The iPhone app's widgets, Lock Screen cards and watch follow along (ios/, Theme.swift).
   const pal = (PALETTES.find((p) => p.id === (t.palette || DEFAULT.palette)) || PALETTES[0]).c;
   const native = JSON.stringify({ look: lookById(t.look).id, mode: t.mode, accent: mainColor(t), font: fontFor(t).id, corners: t.corners, backdrop: t.backdrop, more: { home: pal ? pal.c2 : t.accent, work: pal ? pal.c4 : t.accent } });
