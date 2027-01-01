@@ -78,11 +78,11 @@ export default async function handler(req, res) {
       const radius = Math.min(50000, Math.round(Math.max(...raw.map(far)) + 4000));
       return (await tt('/search/2/nearbySearch/.json', { lat: mid[1], lon: mid[0], radius, limit: 100, categorySet: k.cat })).results || [];
     };
-    const [swept, close] = await Promise.all([sweep(raw, 2), around().catch(() => [])]);
+    let [swept, close] = await Promise.all([sweep(raw, 2), around().catch(() => [])]);
+    // The category filter sometimes finds nothing where the plain words do.
+    if (k && !swept.length) swept = (await ask(raw, false)).results || [];
     const have = new Set(swept.map((r) => r.id));
-    let list = [...swept, ...close.filter((r) => !have.has(r.id))];
-    // If the category filter finds nothing, fall back to the plain words.
-    if (k && !list.length) list = (await ask(raw, false)).results || [];
+    const list = [...swept, ...close.filter((r) => !have.has(r.id))];
 
     const results = list.map((r) => ({
       ...place(r),
