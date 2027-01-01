@@ -1,0 +1,11 @@
+name: Map test
+on: { push: { branches: [road-trip] } }
+permissions: { contents: read }
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci --no-audit --no-fund && npx vite build && pip install -q playwright && python -m playwright install --with-deps chromium
+      - run: (npx vite preview --port 4173 &) ; sleep 4; python .maptest/run.py
