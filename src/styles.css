@@ -764,7 +764,7 @@ body { overflow-x: clip; }
 .car .tc-lanes svg { width: 30px; height: 30px; }
 .car-then { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-left: 8px; font-size: 18px; font-weight: 700; opacity: 0.85; }
 .car-then span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.car-bottom { display: flex; flex-direction: column; gap: 10px; max-width: 560px; }
+.car-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 10px; max-width: 560px; }
 .car-bar { pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: space-around; gap: 2px 10px; width: 100%; border: 0; border-radius: 28px; padding: 13px 16px; background: #0e1216; color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
 .car-bar span { display: grid; justify-items: center; }
 .car-bar b { font: var(--dw) 29px/1.05 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }

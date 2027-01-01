@@ -12,6 +12,7 @@ setupOffline();
 
 // The route gets wider as the map zooms in, so it's easy to follow up close.
 const wide = (a, b, c) => ['interpolate', ['linear'], ['zoom'], 5, a, 14, b, 17.5, c];
+const TILT = 48;
 const TRAFFIC = ['match', ['get', 'mag'], 1, '#ffcc33', 2, '#ff9500', 3, '#ff3b30', 4, '#a1101a', '#ffcc33'];
 
 function routeData(routes, active) {
@@ -317,7 +318,7 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
     const bearing = motion.current.dispHeading ?? f.bearing ?? m.getBearing();
     f.top = followTop();
     f.z = f.zoom;
-    m.easeTo({ center: [d.lon, d.lat], zoom: f.zoom, pitch: 55, bearing, duration: 1000, padding: { top: f.top, left: 0, right: 0, bottom: 0 } });
+    m.easeTo({ center: [d.lon, d.lat], zoom: f.zoom, pitch: TILT, bearing, duration: 1000, padding: { top: f.top, left: 0, right: 0, bottom: 0 } });
     f.readyAt = performance.now() + 1050;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow, styleTick]);
@@ -388,7 +389,10 @@ const MapView = forwardRef(function MapView({ dark, look = 'warm', accent, route
         const top = followTop();
         f.top = f.top == null ? top : f.top + (top - f.top) * (1 - Math.exp(-dt / 0.35));
         const b = mo.dispHeading ?? f.bearing;
-        m.jumpTo({ center: [at.lon, at.lat], zoom: f.z, padding: { top: f.top, left: 0, right: 0, bottom: 0 }, ...(b != null ? { bearing: b } : {}) });
+        // Tilted to show more of the road ahead, whatever the map was doing before.
+        const tilt = m.getPitch();
+        const pitch = Math.abs(TILT - tilt) < 0.2 ? TILT : tilt + (TILT - tilt) * (1 - Math.exp(-dt / 0.5));
+        m.jumpTo({ center: [at.lon, at.lat], zoom: f.z, pitch, padding: { top: f.top, left: 0, right: 0, bottom: 0 }, ...(b != null ? { bearing: b } : {}) });
       } else if (f.on && now > f.readyAt && moved) {
         // Pinching while following: keep centered without fighting the zoom.
         m.setCenter([at.lon, at.lat]);
