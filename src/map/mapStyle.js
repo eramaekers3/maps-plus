@@ -14,7 +14,7 @@ export async function loadStyle(dark, look = 'warm') {
   const s = JSON.parse(JSON.stringify(base));
   tidy(s);
   const pal = PALETTES[look] && PALETTES[look][dark ? 'dark' : 'light'];
-  if (look === 'clear') bolder(s);
+  if (look === 'clear' || look === 'night') bolder(s);
   if (pal) paint(s, pal);
   else if (dark) recolor(s); // "Original": OpenFreeMap's colors (dimmed at night)
   return s;
@@ -24,6 +24,7 @@ export async function loadStyle(dark, look = 'warm') {
 // Each look is a full palette for light and dark. "warm" matches the app's own cream and
 // charcoal; "classic" is close to Apple Maps; "graphite" is gray so your route stands out.
 export const LOOKS = [
+  { id: 'night', name: 'Night' },
   { id: 'clear', name: 'Clear' },
   { id: 'warm', name: 'Warm' },
   { id: 'classic', name: 'Classic' },
@@ -31,7 +32,11 @@ export const LOOKS = [
   { id: 'original', name: 'Original' },
 ];
 
+// Apple Maps at night: charcoal land, slate roads, muted gold highways, deep navy water.
+const NIGHT = { land: '#25262b', residential: '#2b2c32', park: '#22382e', wood: '#1f342b', ice: '#3a3d44', sand: '#35332c', water: '#16324c', building: '#34363d', special: '#2f2f38', minor: '#4d5059', major: '#5f636e', primary: '#6f6a5c', motorway: '#93794a', casing: '#1a1b1f', casingMajor: '#191a1e', motorwayCasing: '#2e2617', path: '#3e4048', rail: '#494c55', boundary: '#7a7d87', label: '#f0f0f4', halo: '#1b1c20', roadLabel: '#d3d5dc', waterLabel: '#7fb0dc' };
+
 export const PALETTES = {
+  night: { light: NIGHT, dark: NIGHT }, // day and night alike
   // Made for reading at a glance: roads stand well off the land, highways are gold, water is
   // plainly blue and names are as dark (or bright) as they go.
   clear: {

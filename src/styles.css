@@ -783,3 +783,8 @@ body { overflow-x: clip; }
 /* Messages sit below the turn while driving, never on it. */
 body:has(.turn-card, .car-turn) .toast { top: calc(env(safe-area-inset-top, 0px) + 210px); }
 .filters .fuel-in .input { width: 90px; flex: none; }
+
+/* Names on map pins follow the map's colors, not the page's. */
+.map-wrap.night .pin-label:not(.price) { color: #fff; text-shadow: 0 0 3px #1b1c20, 0 0 3px #1b1c20, 0 0 3px #1b1c20; }
+.map-wrap.night .maplibregl-ctrl-attrib, .map-wrap.night .maplibregl-ctrl-attrib a { color: #b9bcc4 !important; }
+.map-wrap.night .maplibregl-ctrl-attrib { background: rgba(27, 28, 32, 0.7) !important; }

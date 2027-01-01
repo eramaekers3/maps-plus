@@ -881,7 +881,7 @@ export default function App() {
         out.push({ id: `stop${s.key}`, kind: end ? 'dest' : 'stop', lat: s.lat, lon: s.lon, icon: end ? 'dot' : null, glyph: end ? null : String(i), label: driving ? '' : s.name });
       });
       const w = weather[active];
-      if (w && w.spots && panel !== 'stops')
+      if (w && w.spots && panel !== 'stops' && !inCar)
         w.spots.forEach((s, i) => s.sev >= 1 && out.push({ id: `wx${i}`, kind: 'weather', lat: s.lat, lon: s.lon, sev: s.sev, icon: wxIcon(s.code), label: `${clock(s.at)} · ${s.temp}°` }));
     }
     if (panel === 'stops') {
@@ -906,7 +906,7 @@ export default function App() {
     if (panel === 'home') places.forEach((p) => out.push({ id: `fav${p.id}`, kind: 'fav', lat: p.lat, lon: p.lon, icon: p.kind === 'home' ? 'home' : p.kind === 'work' ? 'work' : 'heartOn', onClick: () => showPlace(p) }));
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panel, results, place, plan, weather, active, shownPois, picked, stopsQ.kind, places, driving]);
+  }, [panel, results, place, plan, weather, active, shownPois, picked, stopsQ.kind, places, driving, inCar]);
 
   // Show every option (and you, while driving) when the list or the filters change.
   const shownKey = `${stopsQ.kind}:${stopsQ.reach}:${stopsQ.fuelOn}:${stopsQ.detourMax}:${stopsQ.favOnly}:${stopsQ.brands.join()}:${poiLoading}`;
@@ -1152,7 +1152,7 @@ export default function App() {
       <MapView
         ref={mapRef}
         dark={dark}
-        look={settings.mapLook || 'clear'}
+        look={settings.mapLook || 'night'}
         accent={mainColor(theme)}
         routes={showRoutes}
         active={active}
