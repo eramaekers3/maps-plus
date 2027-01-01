@@ -23,6 +23,7 @@ enum Features {
         Location.shared.install(on: web)
         Sounds.install(on: web)
         Drive.shared.install(on: web)
+        WatchLink.shared.start()
         WidgetBridge.install(on: web)
         ThemeBridge.install(on: web) { _ in Drive.shared.restyle() }
         GoTo.open = { web.open(path: "/#\($0)") }

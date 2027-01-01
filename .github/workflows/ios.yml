@@ -40,7 +40,7 @@ jobs:
           BUNDLE_ID: com.eramaekers.mapsplus
           APP_NAME: maps plus
           CAPABILITIES: PUSH_NOTIFICATIONS
-          EXTRA_IDS: ""
+          EXTRA_IDS: ".watchkitapp"
 
   check:
     needs: keys
@@ -60,7 +60,7 @@ jobs:
 
       - name: Check the directions math against the web app's
         working-directory: ios
-        run: swiftc -o build/route-check Shared/Route.swift Tests/main.swift && build/route-check Tests/drive.json
+        run: swiftc -o build/route-check Shared/Route.swift Shared/NextTurn.swift Tests/main.swift && build/route-check Tests/drive.json
 
       - name: Build
         working-directory: ios
@@ -89,6 +89,23 @@ jobs:
           xcrun simctl io "$id" screenshot build/card.png
           sips -s format jpeg -s formatOptions 70 -Z 1100 build/card.png --out build/small.jpg >/dev/null
           echo "WATCH-card:$(base64 -i build/small.jpg | tr -d '\n')"
+          # Does the voice make a real recording and play it?
+          (SIMCTL_CHILD_PLUS_VOICE=1 xcrun simctl launch --console-pty --terminate-running-process "$id" com.eramaekers.mapsplus > build/voice.txt 2>&1 &) ; sleep 45
+          grep -a "VOICE-CHECK" build/voice.txt || { echo "::warning::The voice check said nothing"; tail -5 build/voice.txt; }
+      - name: Open the watch app in a simulator
+        working-directory: ios
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; w=[x['udid'] for r in sorted(d) if 'watchOS' in r for x in d[r] if 'Series' in x['name']]; print(w[-1] if w else '')")
+          if [ -z "$id" ]; then echo "::notice::No watch simulator on this Mac; the watch app was built but not opened."; exit 0; fi
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b >/dev/null
+          xcrun simctl install "$id" build/dd/Build/Products/Debug-watchsimulator/PlusWatch.app
+          for screen in near far idle; do
+            SIMCTL_CHILD_PLUS_DEMO=$screen xcrun simctl launch --terminate-running-process "$id" com.eramaekers.mapsplus.watchkitapp || { sleep 30; SIMCTL_CHILD_PLUS_DEMO=$screen xcrun simctl launch --terminate-running-process "$id" com.eramaekers.mapsplus.watchkitapp; }
+            sleep 20
+            xcrun simctl io "$id" screenshot build/watch.png
+            sips -s format jpeg -s formatOptions 70 -Z 500 build/watch.png --out build/small.jpg >/dev/null
+            echo "WATCH-$screen:$(base64 -i build/small.jpg | tr -d '\n')"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

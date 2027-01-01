@@ -20,6 +20,7 @@ final class Drive {
     private var banners = false
 
     private var alerts = TurnAlerts()
+    private var buzz = Buzz()
     private var index = 0
     private var along = 0.0
     /// Driven on routes before this one, so the bar doesn't start over at a reroute.
@@ -61,6 +62,7 @@ final class Drive {
         }
         destination = name
         follow(next)
+        if sound == "voice" { Sounds.shared.prepare() }
         Location.shared.background = true
         if timer == nil {
             let t = Timer(timeInterval: 0.25, repeats: true) { _ in MainActor.assumeIsolated { self.tick() } }
@@ -94,6 +96,7 @@ final class Drive {
         driven = 0
         Location.shared.background = false
         closeActivity()
+        WatchLink.shared.end()
     }
 
     private func place(_ fix: CLLocation) {
@@ -132,7 +135,20 @@ final class Drive {
         if offRoute == 0, let alert = alerts.check(route: route, along: here, speed: speed, voice: sound == "voice", clock: clock), away {
             give(alert)
         }
+        if offRoute == 0, let step = route.turns.first(where: { $0.offset > here + 8 }), let kind = buzz.check(turn: step.offset, to: step.offset - here, speed: speed) {
+            buzzed(kind, step)
+        }
         refresh()
+    }
+
+    /// A turn is close: buzz the watch. If the watch app isn't open, the Live Activity does it,
+    /// which puts the turn on the watch's screen too.
+    private func buzzed(_ kind: Buzz.Kind, _ step: Route.Step) {
+        refresh(force: true, buzz: (kind, Self.side(step)))
+        // In another app, the turn alert itself already opens the Live Activity.
+        guard !away, WatchLink.shared.paired, !WatchLink.shared.live else { return }
+        let title = kind == .now ? step.short : "In \(TurnAlerts.short(toTurn))"
+        refresh(force: true, pop: TurnAlerts.Alert(say: "", kind: "soon", title: title, body: kind == .now ? "Now" : step.short))
     }
 
     /// How far to the next turn, right now.
@@ -186,7 +202,7 @@ final class Drive {
 
     // MARK: Lock Screen and Dynamic Island
 
-    private func refresh(force: Bool = false, pop: TurnAlerts.Alert? = nil) {
+    private func refresh(force: Bool = false, pop: TurnAlerts.Alert? = nil, buzz: (Buzz.Kind, Buzz.Side)? = nil) {
         guard let route, force || clock - shownAt >= 1.5 else { return }
         let here = min(route.meters, along + speed * min(3, clock - at))
         guard let step = route.turns.first(where: { $0.offset > here + 8 }) ?? route.turns.last else { return }
@@ -208,6 +224,7 @@ final class Drive {
         )
         // Hold the arrival time still until it moves by half a minute.
         if let shown, abs(shown.arrive.timeIntervalSince(state.arrive)) < 30 { state.arrive = shown.arrive }
+        WatchLink.shared.send(nextTurn(state, route, from: step.offset), buzz: buzz, fresh: force && buzz == nil && pop == nil)
         guard state != shown || pop != nil else { return }
         let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(300))
         if let activity {
@@ -219,6 +236,28 @@ final class Drive {
         }
         shown = state
         shownAt = clock
+    }
+
+    private func nextTurn(_ s: DriveAttributes.ContentState, _ route: Route, from offset: Double) -> NextTurn {
+        var t = NextTurn()
+        t.distance = s.distance
+        t.symbol = s.symbol
+        t.short = s.short
+        t.then = s.then
+        t.arrive = s.arrive
+        t.milesLeft = s.milesLeft
+        t.destination = destination
+        t.near = s.near == true
+        t.turns = route.turns.filter { $0.offset >= offset }.prefix(12).map { step in
+            let p = route.point(at: step.offset)
+            return NextTurn.Turn(lat: p.lat, lon: p.lon, symbol: Self.symbol(step.maneuver), short: step.arrives ? destination : step.short, side: Self.side(step))
+        }
+        return t
+    }
+
+    private static func side(_ step: Route.Step) -> Buzz.Side {
+        if step.arrives { return .arrive }
+        return step.maneuver.contains("LEFT") ? .left : step.maneuver.contains("RIGHT") ? .right : .other
     }
 
     /// "2nd right on John St" once it can be counted.

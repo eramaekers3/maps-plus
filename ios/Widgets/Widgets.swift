@@ -11,14 +11,26 @@ struct Widgets: WidgetBundle {
     }
 }
 
+/// The Lock Screen card, or the smaller one on the watch.
+struct DriveFace: View {
+    @Environment(\.activityFamily) private var family
+    let destination: String
+    let state: DriveAttributes.ContentState
+    let theme: Theme
+    var body: some View {
+        if family == .small {
+            DriveWrist(state: state).padding(.horizontal, 10).padding(.vertical, 6).themed(theme, .dark).activityBackgroundTint(.black)
+        } else {
+            DriveCard(destination: destination, state: state).padding(16).themed(theme).liveBackground(theme)
+        }
+    }
+}
+
 struct DriveWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DriveAttributes.self) { context in
             let theme = context.state.theme ?? Theme.saved
-            DriveCard(destination: context.attributes.destination, state: context.state)
-                .padding(16)
-                .themed(theme)
-                .liveBackground(theme)
+            DriveFace(destination: context.attributes.destination, state: context.state, theme: theme)
         } dynamicIsland: { context in
             let theme = context.state.theme ?? Theme.saved
             let paint = Paint(theme, dark: true)
@@ -41,6 +53,7 @@ struct DriveWidget: Widget {
             }
             .keylineTint(paint.tint)
         }
+        .supplementalActivityFamilies([.small]) // the Apple Watch's Smart Stack
     }
 
     private func wide(_ s: DriveAttributes.ContentState) -> Bool { s.near == true && !s.street.isEmpty }

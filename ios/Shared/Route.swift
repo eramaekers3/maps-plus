@@ -93,6 +93,14 @@ struct Route {
         return best
     }
 
+    /// The spot this far along the route.
+    func point(at along: Double) -> (lon: Double, lat: Double) {
+        guard let i = cum.firstIndex(where: { $0 >= along }) else { return points[points.count - 1] }
+        guard i > 0, cum[i] > cum[i - 1] else { return points[i] }
+        let t = (along - cum[i - 1]) / (cum[i] - cum[i - 1]), a = points[i - 1], b = points[i]
+        return (a.lon + (b.lon - a.lon) * t, a.lat + (b.lat - a.lat) * t)
+    }
+
     /// Seconds into the drive at a distance along it.
     func time(at along: Double) -> Double {
         var a = (0.0, 0.0)

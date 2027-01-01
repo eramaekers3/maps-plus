@@ -38,5 +38,12 @@ for pair in json["names"] as! [[String]] { check(Words.aloud(pair[0]) == pair[1]
 let shorts = route.turns.map(\.short)
 check(shorts == ["Leave from O St", "Left on 27th St", "Onto I-80", "Take exit 409 on the right onto S 84th St toward Lincoln", "Left on Oak Rd", "Right on 3rd St", "Left on Elm St", "Arrive"], "short turns: \(shorts)")
 check(route.turns[1].then == "Then left on 27th St", "then: \(route.turns[1].then)")
+// The watch buzzes twice for a turn: when it's close, and at it. Once for one right after another.
+var wrist = Buzz(), felt: [String] = []
+for to in stride(from: 2000.0, to: 0, by: -8) { if let k = wrist.check(turn: 1, to: to, speed: 31) { felt.append("\(k.rawValue) \(Int(to))") } }
+for to in stride(from: 50.0, to: 0, by: -3) { if let k = wrist.check(turn: 2, to: to, speed: 9) { felt.append("\(k.rawValue) \(Int(to))") } }
+check(felt == ["close 616", "now 120", "now 35"], "buzzes: \(felt)")
+let mid = route.point(at: route.cum[20] + 1)
+check(Route.distance(mid, route.points[20]) < 3, "point along the route: \(mid)")
 print(failed == 0 ? "Every alert and turn matches" : "\(failed) didn't match")
 exit(failed == 0 ? 0 : 1)

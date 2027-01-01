@@ -52,6 +52,23 @@ struct DriveIsland: View {
     }
 }
 
+/// On the watch without opening anything: the arrow, how far, and the street.
+struct DriveWrist: View {
+    @Environment(\.paint) private var paint
+    let state: DriveAttributes.ContentState
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: state.symbol).font(.system(size: 32, weight: .bold)).foregroundStyle(paint.tint).frame(minWidth: 38)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(state.distance).font(paint.clock(27)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(state.short).font(paint.body(15, strong: true)).lineLimit(2).minimumScaleFactor(0.75)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
 /// A bar that fills up, thick enough to read at a glance.
 struct Fill: View {
     @Environment(\.paint) private var paint
@@ -84,6 +101,7 @@ struct CardPreview: View {
             card(Self.mine)
             card(Self.light)
             DriveIsland(state: Self.demo).padding(16).themed(Self.mine, .dark).background(.black, in: RoundedRectangle(cornerRadius: 40))
+            DriveWrist(state: Self.demo).padding(8).frame(width: 190, height: 74).themed(Self.mine, .dark).background(.black, in: RoundedRectangle(cornerRadius: 22))
             HStack(spacing: 22) { go(Self.mine, false); go(Self.light, false) }
             go(Self.mine, true)
         }
