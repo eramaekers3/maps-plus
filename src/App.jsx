@@ -1103,7 +1103,7 @@ export default function App() {
         banners={!!settings.banners}
         onBanners={toggleBanners}
         onSound={() => {
-          const next = sound === 'chime' ? 'voice' : sound === 'voice' ? 'off' : 'chime';
+          const next = sound === 'off' ? 'voice' : sound === 'voice' ? 'chime' : 'off'; // one tap from Off brings the voice back
           setMuted(false);
           setSettings({ sound: next });
           if (next === 'voice') speak('Voice directions are on.');
