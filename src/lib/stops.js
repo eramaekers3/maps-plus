@@ -72,6 +72,12 @@ export function rankStops({ found, prices = [], r, from, to, fuel, favs = [], ta
 
   const list = all.filter((p) => {
     const pr = spotOf(p);
+    // No detour time given: off the road and back at about 35 mph with some turns, plus a minute.
+    if (p.detour == null) {
+      if (pr.meters > 12000) return false;
+      p.detour = pr.meters < 150 ? 30 : Math.round((pr.meters * 2 * 1.3) / 15 + 60);
+      p.estimated = true;
+    }
     return pr.along >= from - 200 && pr.along <= to + 200;
   });
   const priced = list.filter((p) => p.price != null).map((p) => p.price);

@@ -57,7 +57,7 @@ export default async function handler(req, res) {
     const ask = (points, withCat) =>
       tt(
         `/search/2/searchAlongRoute/${encodeURIComponent(query)}.json`,
-        { maxDetourTime, limit: LIMIT, spreadingMode: 'auto', categorySet: withCat && k ? k.cat : undefined },
+        { maxDetourTime, limit: LIMIT, categorySet: withCat && k ? k.cat : undefined },
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ route: { points: thin(points, 600).map(([lon, lat]) => ({ lat, lon })) } }) }
       );
     // A full page means there's more than it could show: look at each half by itself.
@@ -69,13 +69,24 @@ export default async function handler(req, res) {
       const seen = new Set();
       return [...list, ...parts.flat()].filter((r) => !seen.has(r.id) && seen.add(r.id));
     };
-    let list = await sweep(raw, 2);
+    // The route search leaves some places out, so also take everything near this stretch. Those come
+    // without a detour time; the app works one out from how far off the road they are.
+    const around = async () => {
+      if (!k) return [];
+      const [mid] = halves(raw)[1];
+      const far = ([lon, lat]) => Math.hypot((lon - mid[0]) * Math.cos((mid[1] * Math.PI) / 180), lat - mid[1]) * 111320;
+      const radius = Math.min(50000, Math.round(Math.max(...raw.map(far)) + 4000));
+      return (await tt('/search/2/nearbySearch/.json', { lat: mid[1], lon: mid[0], radius, limit: 100, categorySet: k.cat })).results || [];
+    };
+    const [swept, close] = await Promise.all([sweep(raw, 2), around().catch(() => [])]);
+    const have = new Set(swept.map((r) => r.id));
+    let list = [...swept, ...close.filter((r) => !have.has(r.id))];
     // If the category filter finds nothing, fall back to the plain words.
     if (k && !list.length) list = (await ask(raw, false)).results || [];
 
     const results = list.map((r) => ({
       ...place(r),
-      detour: r.detourTime ?? r.summary?.detourTime ?? null, // seconds added
+      detour: r.detourTime ?? r.summary?.detourTime ?? null, // seconds added (null: not known)
       detourMeters: r.detourDistance ?? null,
       offset: r.detourOffset ?? null,
     }));
