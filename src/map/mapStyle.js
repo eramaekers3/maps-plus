@@ -14,6 +14,7 @@ export async function loadStyle(dark, look = 'warm') {
   const s = JSON.parse(JSON.stringify(base));
   tidy(s);
   const pal = PALETTES[look] && PALETTES[look][dark ? 'dark' : 'light'];
+  if (look === 'night') towns(s);
   if (look === 'clear' || look === 'night') bolder(s);
   if (pal) paint(s, pal);
   else if (dark) recolor(s); // "Original": OpenFreeMap's colors (dimmed at night)
@@ -32,8 +33,9 @@ export const LOOKS = [
   { id: 'original', name: 'Original' },
 ];
 
-// Apple Maps at night: charcoal land, slate roads, muted gold highways, deep navy water.
-const NIGHT = { land: '#25262b', residential: '#2b2c32', park: '#22382e', wood: '#1f342b', ice: '#3a3d44', sand: '#35332c', water: '#16324c', building: '#34363d', special: '#2f2f38', minor: '#4d5059', major: '#5f636e', primary: '#6f6a5c', motorway: '#93794a', casing: '#1a1b1f', casingMajor: '#191a1e', motorwayCasing: '#2e2617', path: '#3e4048', rail: '#494c55', boundary: '#7a7d87', label: '#f0f0f4', halo: '#1b1c20', roadLabel: '#d3d5dc', waterLabel: '#7fb0dc' };
+// Apple Maps at night, sampled from its own dark map: green countryside, teal woods, slate towns,
+// royal blue water and pale blue highways.
+const NIGHT = { land: '#306454', residential: '#304054', park: '#14634f', wood: '#045c5c', ice: '#54707c', sand: '#6b6b4c', water: '#1c3478', building: '#38485c', special: '#45406a', minor: '#5c6c80', major: '#74839a', primary: '#8494b0', motorway: '#92a4cc', casing: '#2a394b', casingMajor: '#293748', motorwayCasing: '#33446a', path: '#4f6274', rail: '#4a5a70', boundary: '#8f8aa0', label: '#ffffff', halo: '#1f2d3d', roadLabel: '#e6ebf2', waterLabel: '#7f9fee' };
 
 export const PALETTES = {
   night: { light: NIGHT, dark: NIGHT }, // day and night alike
@@ -135,6 +137,21 @@ function scale(v, k) {
   }
   if (v && Array.isArray(v.stops)) return { ...v, stops: v.stops.map(([z, x]) => [z, scale(x, k)]) };
   return v;
+}
+
+// The countryside is green, so everything built up needs its own ground to sit on.
+function towns(s) {
+  const i = s.layers.findIndex((l) => l.id === 'landuse_residential');
+  if (i < 0) return;
+  const old = s.layers[i];
+  s.layers[i] = {
+    id: 'landuse_residential',
+    type: 'fill',
+    source: old.source,
+    'source-layer': 'landuse',
+    filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood', 'quarter', 'commercial', 'industrial', 'retail', 'railway', 'garages', 'bus_station']]],
+    paint: { 'fill-color': '#304054' },
+  };
 }
 
 // Bigger names and a little more road, for reading from a mount.

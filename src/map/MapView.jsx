@@ -211,7 +211,7 @@ const MapView = forwardRef(function MapView({ dark: darkPage, look = 'night', ac
     }
     m.setPaintProperty('route-line', 'line-color', accent);
     // An edge that sets the route off from gold highways.
-    m.setPaintProperty('route-casing', 'line-color', look === 'night' ? shade(accent, 0.45) : dark ? '#ffffff' : shade(accent, 0.4));
+    m.setPaintProperty('route-casing', 'line-color', look === 'night' ? '#ffffff' : dark ? '#ffffff' : shade(accent, 0.4));
     // Shops and restaurants are clutter while driving.
     for (const l of m.getStyle().layers) if (/^poi/.test(l.id)) m.setLayoutProperty(l.id, 'visibility', snap ? 'none' : 'visible');
     snapRef.current.frac = -1; // re-apply the driven-part coloring on the fresh layer
